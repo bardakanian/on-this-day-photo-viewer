@@ -137,6 +137,7 @@ class MainWindow(QMainWindow):
         self.cache_job: threading.Thread | None = None
         self.cache_job_deletes = False
         self.cache_usage: CacheUsage | None = None
+        self.indexed_items: int | None = None  # how many items need a preview, counted with the cache
         self.preferences: PreferencesDialog | None = None
         self.restart_previews_after_dialog = False
         self.stall_watch: StallWatchdog | None = None
@@ -808,14 +809,20 @@ class MainWindow(QMainWindow):
             return
         stop = self.cache_stop = threading.Event()
         emit = self.cache_events.received.emit
+        repository, folder = self.repository, self.root_folder
+
+        def counted() -> dict:
+            # How many items the library holds, so Settings can say what the previews will grow to.
+            indexed = repository.count_items(folder) if folder is not None else None
+            return {"stop": stop, "usage": cache_usage(), "indexed": indexed}
 
         def run():
             try:
                 if count_only:
-                    emit({"stop": stop, "usage": cache_usage()})
+                    emit(counted())
                 else:
                     emit({"stop": stop, "freed": delete_previews(stop)})
-                    emit({"stop": stop, "usage": cache_usage()})
+                    emit(counted())
             except Exception:
                 LOGGER.exception("Could not %s saved previews", "count" if count_only else "delete")
                 emit({"stop": stop, "failed": not count_only})
@@ -829,8 +836,9 @@ class MainWindow(QMainWindow):
             return  # an out-of-date count, or the window is closing
         if "usage" in event:
             self.cache_usage = event["usage"]
+            self.indexed_items = event.get("indexed")
             if self.preferences is not None:
-                self.preferences.set_cache_usage(self.cache_usage)
+                self.preferences.set_cache_usage(self.cache_usage, indexed=self.indexed_items)
         elif "freed" in event:
             freed = event["freed"]
             LOGGER.info("Deleted %d saved previews (%d bytes)", freed.files, freed.size)
@@ -842,7 +850,7 @@ class MainWindow(QMainWindow):
                 self.restart_previews_after_dialog = True
         elif event.get("failed"):
             if self.preferences is not None:
-                self.preferences.set_cache_usage(self.cache_usage)
+                self.preferences.set_cache_usage(self.cache_usage, indexed=self.indexed_items)
             self._error("Previews not deleted", "The saved previews could not be deleted. See the log for details.")
 
     def _delete_previews_text(self) -> str:

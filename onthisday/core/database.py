@@ -91,6 +91,17 @@ class MediaRepository:
         return [PreviewItem(Path(path), media_type or "image", size, modified, month, day)
                 for path, media_type, size, modified, month, day in rows]
 
+    def count_items(self, folder: Path) -> int:
+        """How many items the folder holds for the gallery, which is how many previews it needs
+        (a Live Photo's clip belongs to its photo, so it isn't counted on its own)."""
+        connection = open_database()
+        try:
+            return connection.execute(
+                f"SELECT COUNT(*) FROM photos WHERE folder_root = ? AND {VISIBLE}", (str(folder.resolve()),)
+            ).fetchone()[0]
+        finally:
+            connection.close()
+
     def matches_for_date(self, folder: Path, selected_date: date, media_filter: str,
                          check_files: bool = True) -> list[MediaRecord]:
         """Items captured on this month and day in any year, newest first.

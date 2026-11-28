@@ -10,15 +10,40 @@ import threading
 from dataclasses import dataclass
 
 from . import media
+from .metadata import format_file_size
 
 # Previews, markers for files that couldn't be read, and leftovers of interrupted writes.
 CACHE_SUFFIXES = (".jpg", ".failed", ".part")
+
+
+# Below this many previews the average size is too rough to say anything about the rest.
+PROJECTION_SAMPLE = 50
 
 
 @dataclass(frozen=True, slots=True)
 class CacheUsage:
     size: int   # bytes
     files: int
+
+
+def usage_summary(usage: CacheUsage) -> str:
+    """What the saved previews take on disk."""
+    if not usage.files:
+        return "Saved previews: none yet"
+    noun = "file" if usage.files == 1 else "files"
+    return f"Saved previews: {format_file_size(usage.size)} in {usage.files:,} {noun}"
+
+
+def usage_projection(usage: CacheUsage, indexed: int | None = None) -> str:
+    """What the previews will take once every item has one, from the average size so far.
+
+    `indexed` is how many items the library holds. Empty when there is nothing to project from:
+    no count, too few previews to average, or every item already has one.
+    """
+    if not indexed or usage.files < PROJECTION_SAMPLE or usage.files >= indexed:
+        return ""
+    projected = round(usage.size / usage.files * indexed)
+    return f"About {format_file_size(projected)} once all {indexed:,} items have one."
 
 
 def _cache_entries():

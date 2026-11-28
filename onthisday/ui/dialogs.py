@@ -3,8 +3,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDia
                                QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea, QSizePolicy, QVBoxLayout,
                                QWidget)
 
-from ..core.metadata import format_file_size
-from ..core.preview_cache import CacheUsage
+from ..core.preview_cache import CacheUsage, usage_projection, usage_summary
 from ..core.settings import DEFAULT_PREVIEW_QUALITY, PREVIEW_HIGH, PREVIEW_STANDARD
 from ..core.timeformat import TIME_12_HOUR, TIME_24_HOUR
 
@@ -62,30 +61,8 @@ class PreferencesDialog(QDialog):
         layout = QVBoxLayout(content)
         layout.setContentsMargins(24, 22, 24, 20)
         layout.setSpacing(18)
-        heading = QLabel("Appearance")
-        heading.setProperty("role", "section")
-        layout.addWidget(heading)
-        form = QFormLayout()
-        form.setSpacing(12)
-        self.theme = QComboBox()
-        self.theme.addItem("Follow system appearance", "system")
-        self.theme.addItem("Light", "light")
-        self.theme.addItem("Dark", "dark")
-        self.theme.setCurrentIndex(max(0, self.theme.findData(current_theme)))
-        form.addRow("Theme", self.theme)
-        layout.addLayout(form)
-        layout.addWidget(note("System automatically follows your macOS appearance setting."))
-        date_heading = QLabel("Date and Time")
-        date_heading.setProperty("role", "section")
-        layout.addWidget(date_heading)
-        date_form = QFormLayout()
-        date_form.setSpacing(12)
-        self.time_format = QComboBox()
-        self.time_format.addItem("12-hour (2:05 PM)", TIME_12_HOUR)
-        self.time_format.addItem("24-hour (14:05)", TIME_24_HOUR)
-        self.time_format.setCurrentIndex(max(0, self.time_format.findData(current_time_format)))
-        date_form.addRow("Time format", self.time_format)
-        layout.addLayout(date_form)
+        # The library settings come first: they are the ones with something to say back, such as
+        # how much space the saved previews take, which shouldn't need scrolling to find.
         library = QLabel("Library")
         library.setProperty("role", "section")
         layout.addWidget(library)
@@ -134,6 +111,35 @@ class PreferencesDialog(QDialog):
         self.delete_previews.clicked.connect(self.delete_previews_requested)
         cache_row.addWidget(self.delete_previews)
         layout.addLayout(cache_row)
+        self.cache_projection = note("")
+        self.cache_projection.hide()
+        layout.addWidget(self.cache_projection)
+
+        heading = QLabel("Appearance")
+        heading.setProperty("role", "section")
+        layout.addWidget(heading)
+        form = QFormLayout()
+        form.setSpacing(12)
+        self.theme = QComboBox()
+        self.theme.addItem("Follow system appearance", "system")
+        self.theme.addItem("Light", "light")
+        self.theme.addItem("Dark", "dark")
+        self.theme.setCurrentIndex(max(0, self.theme.findData(current_theme)))
+        form.addRow("Theme", self.theme)
+        layout.addLayout(form)
+        layout.addWidget(note("System automatically follows your macOS appearance setting."))
+        date_heading = QLabel("Date and Time")
+        date_heading.setProperty("role", "section")
+        layout.addWidget(date_heading)
+        date_form = QFormLayout()
+        date_form.setSpacing(12)
+        self.time_format = QComboBox()
+        self.time_format.addItem("12-hour (2:05 PM)", TIME_12_HOUR)
+        self.time_format.addItem("24-hour (14:05)", TIME_24_HOUR)
+        self.time_format.setCurrentIndex(max(0, self.time_format.findData(current_time_format)))
+        date_form.addRow("Time format", self.time_format)
+        layout.addLayout(date_form)
+
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel | QDialogButtonBox.StandardButton.Save)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
@@ -164,17 +170,22 @@ class PreferencesDialog(QDialog):
         screen = QApplication.primaryScreen()
         return round(screen.availableGeometry().height() * 0.9) if screen else 900
 
-    def set_cache_usage(self, usage: CacheUsage | None, deleting: bool = False) -> None:
-        """Show how much the saved previews take; None while they're being counted."""
+    def set_cache_usage(self, usage: CacheUsage | None, deleting: bool = False,
+                        indexed: int | None = None) -> None:
+        """Show how much space the saved previews take; None while they're being counted.
+
+        `indexed` is how many items the library holds, so the line can also say what the
+        previews will take once every item has one.
+        """
         if deleting:
             self.cache_label.setText("Saved previews: deleting…")
         elif usage is None:
             self.cache_label.setText("Saved previews: counting…")
-        elif usage.files == 0:
-            self.cache_label.setText("Saved previews: none")
         else:
-            noun = "file" if usage.files == 1 else "files"
-            self.cache_label.setText(f"Saved previews: {format_file_size(usage.size)} ({usage.files:,} {noun})")
+            self.cache_label.setText(usage_summary(usage))
+        projection = usage_projection(usage, indexed) if usage is not None and not deleting else ""
+        self.cache_projection.setText(projection)
+        self.cache_projection.setVisible(bool(projection))
         self.delete_previews.setEnabled(not deleting and usage is not None and usage.files > 0)
 
     @property
