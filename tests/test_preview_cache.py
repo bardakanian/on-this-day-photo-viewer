@@ -15,7 +15,7 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 
 from onthisday.core import database, indexer, media, preview_cache
 from onthisday.core.indexer import MediaIndexer
-from onthisday.core.preview_cache import CacheUsage, cache_usage, delete_previews
+from onthisday.core.preview_cache import CacheUsage, cache_usage, delete_previews, usage_projection, usage_summary
 from onthisday.ui.dialogs import PreferencesDialog
 from tests.test_auto_refresh import WindowTestCase
 
@@ -108,20 +108,34 @@ class ClipPreviewPruneTests(unittest.TestCase):
 
 
 class DialogTests(unittest.TestCase):
+    def setUp(self):
+        self.dialog = PreferencesDialog("system")
+        self.addCleanup(self.dialog.deleteLater)
+
     def test_cache_line_and_button(self):
-        dialog = PreferencesDialog("system")
+        dialog = self.dialog
         self.assertIn("counting", dialog.cache_label.text())
         self.assertFalse(dialog.delete_previews.isEnabled())
         dialog.set_cache_usage(CacheUsage(4_200_000_000, 119_530))
-        self.assertEqual(dialog.cache_label.text(), "Saved previews: 4.2 GB (119,530 files)")
+        self.assertEqual(dialog.cache_label.text(), "Saved previews: 4.2 GB in 119,530 files")
         self.assertTrue(dialog.delete_previews.isEnabled())
         dialog.set_cache_usage(None, deleting=True)
         self.assertIn("deleting", dialog.cache_label.text())
         self.assertFalse(dialog.delete_previews.isEnabled())
         dialog.set_cache_usage(CacheUsage(0, 0))
-        self.assertEqual(dialog.cache_label.text(), "Saved previews: none")
+        self.assertEqual(dialog.cache_label.text(), "Saved previews: none yet")
         self.assertFalse(dialog.delete_previews.isEnabled())
-        dialog.deleteLater()
+
+    def test_cache_line_says_what_the_whole_library_will_take(self):
+        dialog = self.dialog
+        dialog.set_cache_usage(CacheUsage(740_000_000, 6_129), indexed=128_692)
+        self.assertEqual(dialog.cache_label.text(), "Saved previews: 740 MB in 6,129 files")
+        self.assertEqual(dialog.cache_projection.text(), "About 15.5 GB once all 128,692 items have one.")
+        self.assertFalse(dialog.cache_projection.isHidden())
+        dialog.set_cache_usage(CacheUsage(740_000_000, 6_129))  # no library count to project from
+        self.assertTrue(dialog.cache_projection.isHidden())
+        dialog.set_cache_usage(None, deleting=True)
+        self.assertTrue(dialog.cache_projection.isHidden(), "nothing to estimate while they're being deleted")
 
 
 class WindowDeleteTests(WindowTestCase):
@@ -183,7 +197,42 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class UsageSummaryTests(unittest.TestCase):
+    def test_what_is_saved(self):
+        self.assertEqual(usage_summary(CacheUsage(0, 0)), "Saved previews: none yet")
+        self.assertEqual(usage_summary(CacheUsage(140_000, 1)), "Saved previews: 140 KB in 1 file")
+        self.assertEqual(usage_summary(CacheUsage(740_000_000, 6_129)), "Saved previews: 740 MB in 6,129 files")
+
+    def test_what_the_whole_library_will_take(self):
+        self.assertEqual(usage_projection(CacheUsage(740_000_000, 6_129), 128_692),
+                         "About 15.5 GB once all 128,692 items have one.")
+
+    def test_nothing_to_project_from(self):
+        self.assertEqual(usage_projection(CacheUsage(740_000_000, 6_129)), "")  # no library count
+        # Too few to average from: a handful of previews says little about 100,000 items.
+        self.assertEqual(usage_projection(CacheUsage(400_000, 3), 100_000), "")
+        # Every item already has one, so there is nothing left to estimate.
+        self.assertEqual(usage_projection(CacheUsage(6_000_000, 500), 500), "")
+
+
 class CacheEventRegressionTests(WindowTestCase):
+    def test_settings_is_told_how_many_items_need_a_preview(self):
+        self.window.start_indexing()
+        self.wait_until(lambda: not self.window.scan_running())
+        shown = []
+
+        def exec_dialog(_dialog):  # the counting finishes while Settings is open
+            self.wait_until(lambda: bool(shown))
+            return 0
+
+        with patch.object(PreferencesDialog, "set_cache_usage",
+                          lambda _dialog, usage, deleting=False, indexed=None: shown.append((usage, indexed))), \
+                patch.object(PreferencesDialog, "exec", exec_dialog):
+            self.window.show_preferences()
+        usage, indexed = shown[-1]
+        self.assertEqual(indexed, 1, "the library holds one photo, so one preview is needed")
+        self.assertIsNotNone(usage)
+
     def test_closing_window_does_not_restart_saving(self):
         stop = threading.Event()
         stop.set()  # closeEvent sets it

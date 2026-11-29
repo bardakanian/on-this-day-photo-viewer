@@ -74,8 +74,8 @@ Search and sort indexed videos without leaving the desktop app.
 
 ### Settings
 
-Appearance, time format, the Video Library, automatic library checks, and how large
-saved previews are.
+The library settings come first: the Video Library, automatic library checks, how large
+saved previews are and what they take on disk. Appearance and time format follow.
 
 ![The Settings dialog showing appearance, time format, library and preview options](assets/screenshots/settings.png)
 
@@ -107,9 +107,14 @@ saved previews are.
    **Settings > Save a preview of every photo and video**, and only items you've scrolled past keep one. Turning them off offers to delete
    the ones already saved.
 
-   **Settings** shows how much space the saved previews take. **Delete All Previews…** frees it,
-   after asking first; your photos and videos aren't touched. If saving previews is still on,
-   they're saved again in the background.
+   **Settings** shows how much space the saved previews take on your disk and, from their
+   average size so far, about how much they will take once every item has one:
+
+   > Saved previews: 3.1 GB in 25,964 files
+   > About 12.9 GB once all 109,074 items have one.
+
+   **Delete All Previews…** frees that space, after asking first; your photos and videos aren't
+   touched. If saving previews is still on, they're saved again in the background.
 
 While a scan or saving previews runs, the status bar shows how far along it is and about
 how long is left, and a thin bar under the toolbar fills up. When it finishes, the status bar

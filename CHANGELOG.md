@@ -2,6 +2,11 @@
 
 With every change, bump `VERSION` in `onthisday/core/constants.py` and add an entry here.
 
+## 1.19.0 — 2026-11-28
+
+- Settings says what the saved previews take on disk and, from their average size so far, about what they will take once every item has one ("Saved previews: 3.1 GB in 25,964 files · About 12.9 GB once all 109,074 items have one.").
+- The library settings come first in Settings, so the preview storage is in view without scrolling.
+
 ## 1.18.2 — 2026-11-25
 
 - Fix: the Windows test run failed at random on a temporary folder it could not delete. Windows refuses to remove a file that is still open, and the index database could still be held for a moment after a test closed it, so the cleanup raised `PermissionError` and the run failed even though every test had passed. Tests now ignore errors when removing their temporary folder, as `test_viewer_ui` already did.
