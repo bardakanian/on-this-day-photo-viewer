@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
     QMessageBox, QProgressBar, QPushButton, QStackedWidget, QStyle, QVBoxLayout, QWidget,
 )
 
+from ..core import activity_log
 from ..core.constants import APP_NAME, AUTO_RESCAN_SECONDS, VERSION
 from ..core.database import MediaRepository
 from ..core.indexer import MediaIndexer
@@ -29,6 +30,7 @@ from .theme import ThemeManager
 from .widgets.icons import gear_icon
 
 LOGGER = logging.getLogger(__name__)
+STATUS_LOG = activity_log.STATUS
 
 
 class IndexEvents(QObject):
@@ -345,7 +347,7 @@ class MainWindow(QMainWindow):
         if not FFMPEG_ENABLED:
             missing.append("video thumbnails and embedded dates")
         if missing:
-            self.status.setText("Optional support unavailable: " + ", ".join(missing))
+            self.set_status("Optional support unavailable: " + ", ".join(missing))
 
     def choose_folder(self) -> None:
         initial = str(self.root_folder or Path.home())
@@ -382,7 +384,7 @@ class MainWindow(QMainWindow):
                 return  # the running scan will find the same changes
             self.pending_index_start = True
             self.stop_event.set()
-            self.status.setText("Stopping the current scan…")
+            self.set_status("Stopping the current scan…")
             QTimer.singleShot(80, self.start_indexing)
             return
         self.pending_index_start = False
@@ -403,7 +405,7 @@ class MainWindow(QMainWindow):
             self.scan_expected = event.get("expected", 0)
             self._show_progress(0, self.scan_expected)
             self.rescan_button.setEnabled(False)
-            self.status.setText("Scanning library…")
+            self.set_status("Scanning library…")
         elif event_type == "scan_progress":
             scanned = event["scanned"]
             # New files can push the count past the last scan's; then the total is unknown again.
@@ -415,12 +417,12 @@ class MainWindow(QMainWindow):
                 position = f"{scanned:,} checked  ·  more files than last time, so almost done"
             else:
                 position = f"{scanned:,} checked  ·  first scan, so the total isn't known yet"
-            self.status.setText(f"Scanning  ·  {position}  ·  {event['updated']:,} new or changed")
+            self.set_status(f"Scanning  ·  {position}  ·  {event['updated']:,} new or changed", log=False)
         elif event_type in {"scan_complete", "scan_cancelled", "scan_error"}:
             self.progress.hide()
             self.last_scan_finished = time.monotonic()
             if self.pending_index_start:
-                self.status.setText("Starting requested scan…")
+                self.set_status("Starting requested scan…")
                 return
             self.rescan_button.setEnabled(True)
             if event_type == "scan_complete":
@@ -429,7 +431,7 @@ class MainWindow(QMainWindow):
                     f"Library ready  ·  {event['total_indexed']:,} items  ·  {event['updated']:,} updated  ·  "
                     f"{event['deleted']:,} removed  ·  scan finished in {took}"
                 )
-                self.status.setText(self.ready_text)
+                self.set_status(self.ready_text)
                 self._announce_if_long(self.scan_eta, "Scan finished",
                                        f"{event['total_indexed']:,} items checked in {took}  ·  "
                                        f"{event['updated']:,} new or changed, {event['deleted']:,} removed")
@@ -442,13 +444,13 @@ class MainWindow(QMainWindow):
                         self._load_videos()
                     self._load_insights()
             elif event_type == "scan_cancelled":
-                self.status.setText("Indexing cancelled")
+                self.set_status("Indexing cancelled")
             else:
                 LOGGER.error("Indexing failed: %s", event.get("message", "Unknown error"))
                 if self.scan_is_automatic:
-                    self.status.setText("Library drive not connected  ·  showing saved previews until it's back")
+                    self.set_status("Library drive not connected  ·  showing saved previews until it's back")
                 else:
-                    self.status.setText("Indexing failed")
+                    self.set_status("Indexing failed")
                     self._error("Unable to index the library", "The folder may be unavailable or contain files that cannot be read. Details were written to the application log.")
 
     def refresh_gallery(self) -> None:
@@ -657,7 +659,7 @@ class MainWindow(QMainWindow):
             self._error("Live Photo video not moved",
                         f"“{record.path.name}” was moved to Trash, but its Live Photo video “{clip.name}” "
                         "could not be. It now shows as a video of its own.")
-        self.status.setText(f"Moved {record.path.name} to Trash")
+        self.set_status(f"Moved {record.path.name} to Trash")
         self.refresh_gallery()
         self._load_insights()
         return True
@@ -706,12 +708,12 @@ class MainWindow(QMainWindow):
                 self._announce_if_long(self.preview_eta, "Previews saved",
                                        f"{result.created:,} previews saved in {took}. The library can now be "
                                        "browsed while its drive is disconnected.")
-            self.status.setText(self.ready_text)
+            self.set_status(self.ready_text)
         elif event["missing"]:
             done, missing = event["done"], event["missing"]
             self._show_progress(done, missing)
             left = time_left_text(self.preview_eta.remaining(done, missing))
-            self.status.setText(f"{self.ready_text}  ·  saving previews {done:,} of {missing:,}  ·  {left}")
+            self.set_status(f"{self.ready_text}  ·  saving previews {done:,} of {missing:,}  ·  {left}", log=False)
 
     def _show_progress(self, done: int, total: int) -> None:
         """The thin bar under the toolbar: filling up when the total is known, moving when it isn't."""
@@ -787,7 +789,7 @@ class MainWindow(QMainWindow):
                     self.start_saving_previews()
                 else:
                     self.stop_saving_previews()
-                    self.status.setText(self.ready_text or self.status.text())
+                    self.set_status(self.ready_text or self.status.text(), log=False)
                     self._offer_to_delete_previews()
             try:
                 self.settings_store.save(self.settings)
@@ -842,7 +844,7 @@ class MainWindow(QMainWindow):
         elif "freed" in event:
             freed = event["freed"]
             LOGGER.info("Deleted %d saved previews (%d bytes)", freed.files, freed.size)
-            self.status.setText(f"{self.ready_text}  ·  deleted saved previews, {format_file_size(freed.size)} freed")
+            self.set_status(f"{self.ready_text}  ·  deleted saved previews, {format_file_size(freed.size)} freed")
             # Remake them if they're still wanted, once Settings is closed (its checkbox may change that).
             if self.preferences is None:
                 self.start_saving_previews()
@@ -904,7 +906,16 @@ class MainWindow(QMainWindow):
             self.preferences.set_cache_usage(None, deleting=True)
         self._start_cache_job(count_only=False)
 
+    def set_status(self, text: str, log: bool = True) -> None:
+        """Show text in the status bar and copy it to the application log.
+
+        Progress ticks pass log=False: their stage and result are logged instead."""
+        self.status.setText(text)
+        if log:
+            STATUS_LOG.info(text)
+
     def _error(self, title: str, message: str) -> None:
+        STATUS_LOG.error("%s: %s", title, message)
         QMessageBox.critical(self, title, message)
 
     def changeEvent(self, event: QEvent) -> None:

@@ -185,8 +185,9 @@ python app.py
 ```
 
 On first launch, choose a folder containing photos and videos. The selected folder,
-appearance preference, SQLite index, preview cache, and application log are kept
-in the local app-data directory described below.
+appearance preference, SQLite index and preview cache are kept in the local app-data
+directory described below. The application log (status lines and errors, kept under 5 MB)
+is `~/Library/Logs/On This Day.log` on macOS and `on_this_day.log` in that directory on Windows.
 
 ### 5. Optional: add it to Applications (macOS) or the Start menu (Windows)
 
@@ -384,7 +385,7 @@ Application data is stored under:
 ```text
 ~/.on_this_day_photo_viewer/
 ├── config.json
-├── on_this_day.log
+├── on_this_day.log        (Windows only; macOS: ~/Library/Logs/On This Day.log)
 ├── photo_index.sqlite3
 └── thumbnails/
 ```
@@ -443,6 +444,7 @@ app.py                    Application entry point
 CHANGELOG.md              Version history (the version itself is VERSION in core/constants.py)
 onthisday/
 ├── core/
+│   ├── activity_log.py   Application log: status lines and errors, off the UI thread
 │   ├── constants.py      App name, VERSION, paths, and file types
 │   ├── database.py       SQLite repository and Library Insights queries
 │   ├── gallery_layout.py Where the gallery's year headings and square tiles go
