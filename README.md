@@ -189,15 +189,14 @@ appearance preference, SQLite index and preview cache are kept in the local app-
 directory described below. The application log (status lines and errors, kept under 5 MB)
 is `~/Library/Logs/On This Day.log` on macOS and `on_this_day.log` in that directory on Windows.
 
-### 5. Optional: add it to Applications (macOS) or the Start menu (Windows)
+### 5. Optional: put it on the Desktop (macOS) or in the Start menu (Windows)
 
 ```bash
 python tools/make_launcher.py
 ```
 
-- **macOS:** builds `On This Day.app` and installs it in `/Applications`, so you can
-  start it from Launchpad, Spotlight or the Dock. Use `--user` to install in
-  `~/Applications` instead. App output goes to `~/.on_this_day_photo_viewer/launcher.log`.
+- **macOS:** builds `On This Day.app` and puts it on the Desktop; double-click it there or
+  drag it to the Dock. App output goes to `~/.on_this_day_photo_viewer/launcher.log`.
 - **Windows:** adds an **On This Day** shortcut to the Start menu. Add `--desktop` for a
   Desktop shortcut too. The shortcut starts the app with `pythonw`, so no console
   window opens.
