@@ -2,6 +2,13 @@
 
 With every change, bump `VERSION` in `onthisday/core/constants.py` and add an entry here.
 
+## 1.20.1 — 2026-12-06
+- `tools/make_launcher.py` puts `On This Day.app` on the Desktop on macOS instead of in `/Applications` (the `--user` option is gone), so there's one launcher. Windows is unchanged.
+
+## 1.20.0 — 2026-12-06
+- The application log now also records every status-bar line (scans started, finished, cancelled or failed; files moved to Trash; previews saved or deleted) and every error message shown, not just errors. Each line starts with the date, time and version.
+- On macOS the log is now `~/Library/Logs/On This Day.log` (Console.app shows it); on Windows it stays `on_this_day.log` in the app-data folder. Past 5 MB it is renamed to `On This Day.old.log` (replacing the previous one) and a new file is started. It is written off the window's thread, and a log that can't be written is skipped.
+
 ## 1.19.0 — 2026-11-28
 
 - Settings says what the saved previews take on disk and, from their average size so far, about what they will take once every item has one ("Saved previews: 3.1 GB in 25,964 files · About 12.9 GB once all 109,074 items have one.").

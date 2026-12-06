@@ -185,18 +185,18 @@ python app.py
 ```
 
 On first launch, choose a folder containing photos and videos. The selected folder,
-appearance preference, SQLite index, preview cache, and application log are kept
-in the local app-data directory described below.
+appearance preference, SQLite index and preview cache are kept in the local app-data
+directory described below. The application log (status lines and errors, kept under 5 MB)
+is `~/Library/Logs/On This Day.log` on macOS and `on_this_day.log` in that directory on Windows.
 
-### 5. Optional: add it to Applications (macOS) or the Start menu (Windows)
+### 5. Optional: put it on the Desktop (macOS) or in the Start menu (Windows)
 
 ```bash
 python tools/make_launcher.py
 ```
 
-- **macOS:** builds `On This Day.app` and installs it in `/Applications`, so you can
-  start it from Launchpad, Spotlight or the Dock. Use `--user` to install in
-  `~/Applications` instead. App output goes to `~/.on_this_day_photo_viewer/launcher.log`.
+- **macOS:** builds `On This Day.app` and puts it on the Desktop; double-click it there or
+  drag it to the Dock. App output goes to `~/.on_this_day_photo_viewer/launcher.log`.
 - **Windows:** adds an **On This Day** shortcut to the Start menu. Add `--desktop` for a
   Desktop shortcut too. The shortcut starts the app with `pythonw`, so no console
   window opens.
@@ -384,7 +384,7 @@ Application data is stored under:
 ```text
 ~/.on_this_day_photo_viewer/
 ├── config.json
-├── on_this_day.log
+├── on_this_day.log        (Windows only; macOS: ~/Library/Logs/On This Day.log)
 ├── photo_index.sqlite3
 └── thumbnails/
 ```
@@ -443,6 +443,7 @@ app.py                    Application entry point
 CHANGELOG.md              Version history (the version itself is VERSION in core/constants.py)
 onthisday/
 ├── core/
+│   ├── activity_log.py   Application log: status lines and errors, off the UI thread
 │   ├── constants.py      App name, VERSION, paths, and file types
 │   ├── database.py       SQLite repository and Library Insights queries
 │   ├── gallery_layout.py Where the gallery's year headings and square tiles go
