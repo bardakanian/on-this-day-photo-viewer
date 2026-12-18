@@ -1,4 +1,4 @@
-"""Regression tests for the bugs fixed in 1.19.1: a damaged photo stopping the preview saver, and a scan
+"""Regression tests for the bugs fixed in 1.20.2: a damaged photo stopping the preview saver, and a scan
 locking the index so Move to Trash froze the window."""
 
 import io

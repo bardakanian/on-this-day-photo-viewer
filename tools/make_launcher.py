@@ -1,8 +1,7 @@
-"""Add On This Day to the macOS Applications folder or the Windows Start menu.
+"""Put On This Day on the macOS Desktop or in the Windows Start menu.
 
 macOS:
-    python tools/make_launcher.py              # builds dist/On This Day.app and installs it in /Applications
-    python tools/make_launcher.py --user       # installs in ~/Applications instead
+    python tools/make_launcher.py              # builds On This Day.app and puts it on the Desktop
     python tools/make_launcher.py --no-install # only builds dist/On This Day.app
 
 Windows:
@@ -194,7 +193,7 @@ def build(output_dir: Path) -> Path:
 
 
 def install(bundle: Path, applications: Path) -> Path:
-    """Copy into an Applications folder, replacing only an earlier copy of this launcher."""
+    """Copy into a folder (the Desktop), replacing only an earlier copy of this launcher."""
     applications.mkdir(exist_ok=True)
     target = applications / bundle.name
     if target.exists():
@@ -271,8 +270,7 @@ def install_windows(desktop: bool) -> list[Path]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--no-install", action="store_true", help="macOS: don't copy the app into an Applications folder")
-    parser.add_argument("--user", action="store_true", help="macOS: install in ~/Applications instead of /Applications")
+    parser.add_argument("--no-install", action="store_true", help="macOS: don't copy the app onto the Desktop")
     parser.add_argument("--desktop", action="store_true", help="Windows: also add a shortcut to the Desktop")
     args = parser.parse_args()
     if sys.platform == "win32":
@@ -285,7 +283,7 @@ def main() -> None:
         bundle = build(PROJECT / "dist")
         print(f"Built {bundle}")
         return
-    applications = Path.home() / "Applications" if args.user else Path("/Applications")
+    applications = Path.home() / "Desktop"
     # Stage in a temporary folder so installing leaves no duplicate behind.
     with tempfile.TemporaryDirectory() as staging:
         bundle = build(Path(staging))
@@ -293,7 +291,7 @@ def main() -> None:
         try:
             target = install(bundle, applications)
         except PermissionError:
-            sys.exit(f"No permission to write to {applications}. Try: python tools/make_launcher.py --user")
+            sys.exit(f"No permission to write to {applications}.")
     print(f"Installed {target}")
 
 
