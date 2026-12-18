@@ -2,6 +2,10 @@
 
 With every change, bump `VERSION` in `onthisday/core/constants.py` and add an entry here.
 
+## 1.20.2 — 2026-12-17
+- Fix: one damaged photo no longer stops previews being saved for the rest of the library. A damaged HEIC made the HEIC reader fail with an error the preview code didn't expect, so the background saver stopped at that file on every run, with the status bar stuck on "saving previews". The file's gallery tile also stayed blank, and the viewer could stay on "Loading…". The file is now remembered as unreadable, like any other, and shows "No preview".
+- Fix: Move to Trash during a scan no longer freezes the window for five seconds. The scan held the library index locked while it read dates, so removing the item from the index waited and then gave up, leaving it there until the next scan. The scan now writes what it has read in short batches and leaves the index free in between.
+
 ## 1.20.1 — 2026-12-06
 - `tools/make_launcher.py` puts `On This Day.app` on the Desktop on macOS instead of in `/Applications` (the `--user` option is gone), so there's one launcher. Windows is unchanged.
 
