@@ -67,6 +67,14 @@ def missing_previews(items: Sequence[PreviewItem], edge: int = THUMBNAIL_EDGE) -
     return missing
 
 
+def _made(future: Future) -> bool:
+    """Whether a preview was saved. An unexpected error counts as one unreadable file, not the end of the run."""
+    try:
+        return future.result() is not None
+    except Exception:
+        return False
+
+
 def warm_thumbnails(items: Sequence[PreviewItem], folder: Path, stop_event: threading.Event,
                     on_progress: Callable[[int, int], None] | None = None,
                     workers: int = DEFAULT_WORKERS, edge: int = THUMBNAIL_EDGE) -> WarmResult:
@@ -104,17 +112,17 @@ def warm_thumbnails(items: Sequence[PreviewItem], folder: Path, stop_event: thre
                 finished, in_flight = wait(in_flight, return_when=FIRST_COMPLETED)
                 for future in finished:
                     done += 1
-                    if future.result() is None:
-                        failed += 1
-                    else:
+                    if _made(future):
                         created += 1
+                    else:
+                        failed += 1
                 report()
         for future in in_flight:
             done += 1
-            if future.result() is None:
-                failed += 1
-            else:
+            if _made(future):
                 created += 1
+            else:
+                failed += 1
         in_flight = set()
     finally:
         executor.shutdown(wait=False, cancel_futures=True)
