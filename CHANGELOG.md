@@ -2,6 +2,16 @@
 
 With every change, bump `VERSION` in `onthisday/core/constants.py` and add an entry here.
 
+## 1.23.0 — 2026-12-20
+- The viewer's **Open in Default App** and **Show in Finder** buttons moved into one **⋯** menu, so the top bar is shorter. **⌘⇧R** still shows the file in Finder.
+
+## 1.22.0 — 2026-12-20
+- **Share…** on macOS opens the system share menu for a photo or video: AirDrop, Messages, Mail, Notes, Photos and the rest. It's a button in the viewer and an item in the right-click menu of gallery tiles and Video Library rows. It's unavailable while the library's drive is disconnected, and isn't shown on Windows.
+- New macOS dependency: `pyobjc-framework-Cocoa`, which lets the app open the share menu. The standalone build bundles it.
+
+## 1.21.0 — 2026-12-20
+- **Show in Finder** (Show in File Explorer on Windows) opens the folder a photo or video is in, with the file selected. It's a button in the viewer (**⌘⇧R**) and an item in the right-click menu of gallery tiles and Video Library rows. It's unavailable while the library's drive is disconnected.
+
 ## 1.20.2 — 2026-12-17
 - Fix: one damaged photo no longer stops previews being saved for the rest of the library. A damaged HEIC made the HEIC reader fail with an error the preview code didn't expect, so the background saver stopped at that file on every run, with the status bar stuck on "saving previews". The file's gallery tile also stayed blank, and the viewer could stay on "Loading…". The file is now remembered as unreadable, like any other, and shows "No preview".
 - Fix: Move to Trash during a scan no longer freezes the window for five seconds. The scan held the library index locked while it read dates, so removing the item from the index waited and then gave up, leaving it there until the next scan. The scan now writes what it has read in short batches and leaves the index free in between.

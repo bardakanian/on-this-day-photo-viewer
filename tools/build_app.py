@@ -57,6 +57,9 @@ def pyinstaller_arguments(icon: Path | None) -> list[str]:
         "--collect-all", "imageio_ffmpeg",
         "--osx-bundle-identifier", BUNDLE_ID,
     ]
+    if sys.platform == "darwin":
+        # The share menu imports PyObjC inside a function, where PyInstaller doesn't look.
+        arguments += ["--hidden-import", "AppKit", "--hidden-import", "Foundation", "--hidden-import", "objc"]
     if icon is not None:
         arguments += ["--icon", str(icon)]
     return arguments

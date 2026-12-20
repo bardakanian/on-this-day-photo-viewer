@@ -4,8 +4,8 @@ import time
 from datetime import date, timedelta
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QFile, QObject, QRunnable, QThreadPool, Qt, QTimer, Signal
-from PySide6.QtGui import QAction, QCloseEvent, QKeySequence
+from PySide6.QtCore import QEvent, QFile, QObject, QRect, QRunnable, QSize, QThreadPool, Qt, QTimer, Signal
+from PySide6.QtGui import QAction, QCloseEvent, QCursor, QKeySequence
 from PySide6.QtWidgets import (
     QApplication, QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QMainWindow,
     QMessageBox, QProgressBar, QPushButton, QStackedWidget, QStyle, QVBoxLayout, QWidget,
@@ -15,7 +15,8 @@ from ..core import activity_log
 from ..core.constants import APP_NAME, AUTO_RESCAN_SECONDS, VERSION
 from ..core.database import MediaRepository
 from ..core.indexer import MediaIndexer
-from ..core.media import FFMPEG_ENABLED, HEIC_ENABLED, is_read_only_folder, open_in_default_app, thumbnail_cache_files
+from ..core.media import (FFMPEG_ENABLED, HEIC_ENABLED, is_read_only_folder, open_in_default_app, reveal_in_file_manager,
+                          thumbnail_cache_files)
 from ..core.metadata import format_file_size
 from ..core.models import MediaRecord, VideoRecord, ViewerItem
 from ..core.preview_cache import CacheUsage, cache_usage, delete_previews
@@ -25,6 +26,7 @@ from ..core.stallwatch import StallWatchdog
 from ..core.thumbnail_warmer import in_preview_order, warm_thumbnails
 from .dialogs import PreferencesDialog
 from .notifications import notify
+from .share import show_share_menu
 from .pages import GalleryPage, LibraryInsightsPage, VideosPage, ViewerPage
 from .theme import ThemeManager
 from .widgets.icons import gear_icon
@@ -246,6 +248,8 @@ class MainWindow(QMainWindow):
         self.gallery.choose_folder_requested.connect(self.choose_folder)
         self.gallery.open_requested.connect(self._open_from_gallery)
         self.gallery.delete_requested.connect(self.delete_media)
+        self.gallery.reveal_requested.connect(lambda record: self.reveal_media(record.path))
+        self.gallery.share_requested.connect(lambda record: self.share_media(record.path, self.gallery.grid.viewport()))
         self.gallery.set_theme_colors(self.theme.colors)
         self.gallery.set_preview_quality(self.settings.preview_edge)
         self.gallery.set_tile_size(self.settings.tile_size)
@@ -254,6 +258,8 @@ class MainWindow(QMainWindow):
         self.videos.back_requested.connect(lambda: self.stack.setCurrentWidget(self.gallery))
         self.videos.refresh_requested.connect(self._load_videos)
         self.videos.open_requested.connect(self._open_from_videos)
+        self.videos.reveal_requested.connect(lambda row: self.reveal_media(row.path))
+        self.videos.share_requested.connect(lambda row: self.share_media(row.path, self.videos.table.viewport()))
         self.insights = LibraryInsightsPage(self.theme.colors)
         self.insights.back_requested.connect(self.show_gallery)
         self.insights.choose_folder_requested.connect(self.choose_folder)
@@ -268,6 +274,9 @@ class MainWindow(QMainWindow):
         self.viewer.closed.connect(self._close_viewer)
         self.viewer.open_externally_requested.connect(lambda item: self.open_media(item.path))
         self.viewer.trash_requested.connect(self._trash_from_viewer)
+        self.viewer.reveal_requested.connect(lambda item: self.reveal_media(item.path))
+        self.viewer.share_requested.connect(
+            lambda item: self.share_media(item.path, self.viewer.share_button, self.viewer.share_button.rect()))
         self.stack.addWidget(self.viewer)
         self._viewer_return: QWidget | None = None
         self.stack.currentChanged.connect(self._page_changed)
@@ -611,6 +620,19 @@ class MainWindow(QMainWindow):
         success, detail = open_in_default_app(path)
         if not success:
             self._error("Unable to open file", "The file may have moved or you may not have permission to access it.\n\n" + (detail or ""))
+
+    def reveal_media(self, path: Path) -> None:
+        success, detail = reveal_in_file_manager(path)
+        if not success:
+            self._error("Unable to show file", "The file may have moved or its drive may be disconnected.\n\n" + (detail or ""))
+
+    def share_media(self, path: Path, anchor: QWidget, rect: QRect | None = None) -> None:
+        """Show the macOS share menu at `rect` in `anchor`, or at the mouse pointer (after a right-click)."""
+        if rect is None:
+            rect = QRect(anchor.mapFromGlobal(QCursor.pos()), QSize(1, 1))
+        success, detail = show_share_menu([path], anchor, rect)
+        if not success:
+            self._error("Unable to share file", "The file may have moved or its drive may be disconnected.\n\n" + (detail or ""))
 
     def delete_media(self, record: MediaRecord | ViewerItem) -> bool:
         """Ask, then move one item to Trash. Returns True if it was moved."""

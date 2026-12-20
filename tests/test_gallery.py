@@ -17,6 +17,7 @@ from onthisday.core.constants import HIGH_THUMBNAIL_EDGE, THUMBNAIL_EDGE
 from onthisday.core.gallery_layout import (
     DEFAULT_TILE, HEADER_HEIGHT, MARGIN, MAX_TILE, MIN_TILE, SECTION_GAP, SPACING, columns_for, layout_sections,
 )
+from onthisday.core.media import reveal_label
 from onthisday.core.models import MediaRecord
 from onthisday.ui.pages.gallery_page import GalleryPage
 from tests.test_auto_refresh import WindowTestCase
@@ -173,6 +174,25 @@ class GridTests(unittest.TestCase):
         self.assertTrue(trash[0].isEnabled())
         trash[0].trigger()
         self.assertEqual(deleted, [self.page.records[1]])
+
+    def test_right_click_offers_show_in_folder(self):
+        revealed = []
+        self.grid.reveal_requested.connect(revealed.append)
+        menu = self.grid.context_menu(self.page.records[1])
+        reveal = next(action for action in menu.actions() if action.text() == reveal_label())
+        reveal.trigger()
+        self.assertEqual(revealed, [self.page.records[1]])
+
+    def test_right_click_offers_share_where_the_system_has_it(self):
+        shared = []
+        self.grid.share_requested.connect(shared.append)
+        with patch("onthisday.ui.widgets.gallery_grid.share_available", return_value=True):
+            menu = self.grid.context_menu(self.page.records[0])
+        next(action for action in menu.actions() if action.text() == "Share…").trigger()
+        self.assertEqual(shared, [self.page.records[0]])
+        with patch("onthisday.ui.widgets.gallery_grid.share_available", return_value=False):
+            menu = self.grid.context_menu(self.page.records[0])
+        self.assertNotIn("Share…", [action.text() for action in menu.actions()])
 
     def test_read_only_drive_disables_trash(self):
         self.page.show_records(records(2024, 10), date(2026, 5, 1), "All", Path("/library"), read_only=True)
