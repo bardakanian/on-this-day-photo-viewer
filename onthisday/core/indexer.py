@@ -25,6 +25,31 @@ def media_candidates(folder: Path) -> Iterator[Path]:
                 yield Path(root, name)
 
 
+def write_batch(connection: sqlite3.Connection, batch: list[tuple]) -> None:
+    """Write the rows read so far in one short transaction, then empty `batch`.
+
+    The scan collects rows instead of inserting each as its date arrives: an open insert holds the
+    index's write lock while the next dates are read (seconds per video), and anything else writing
+    to the index meanwhile, such as Move to Trash, would wait five seconds and then fail.
+    """
+    if not batch:
+        return
+    connection.executemany("""
+        INSERT INTO photos (
+            folder_root, file_path, file_size, modified_ns, capture_ts,
+            capture_year, capture_month, capture_day, media_type, video_metadata_version
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(folder_root, file_path) DO UPDATE SET
+            file_size=excluded.file_size, modified_ns=excluded.modified_ns,
+            capture_ts=excluded.capture_ts, capture_year=excluded.capture_year,
+            capture_month=excluded.capture_month, capture_day=excluded.capture_day,
+            media_type=excluded.media_type,
+            video_metadata_version=excluded.video_metadata_version
+    """, batch)
+    connection.commit()
+    batch.clear()
+
+
 class MediaIndexer:
     """Framework-neutral scanner. Events are delivered through a callback."""
 
@@ -40,6 +65,7 @@ class MediaIndexer:
 
     def run(self) -> None:
         connection: sqlite3.Connection | None = None
+        batch: list[tuple] = []  # rows read but not yet written; see write_batch
         # Reading capture dates (EXIF, mdls, ffmpeg) is the slow part and mostly waits on
         # disk or subprocesses, so it runs on worker threads. SQLite writes stay on this thread.
         executor = ThreadPoolExecutor(max_workers=METADATA_WORKERS, thread_name_prefix="media-metadata")
@@ -58,40 +84,25 @@ class MediaIndexer:
                 """, (self.folder_root,))
             }
             seen: set[str] = set()
-            scanned = updated = unchanged = errors = pending = 0
+            scanned = updated = unchanged = errors = 0
             in_flight: dict[Future, tuple[str, int, int, str]] = {}
 
             def store(future: Future) -> None:
-                nonlocal updated, errors, pending
+                nonlocal updated, errors
                 resolved, file_size, modified_ns, media_type = in_flight.pop(future)
                 try:
                     captured = future.result()
-                    values = (None, None, None, None) if captured is None else (
-                        captured.isoformat(timespec="seconds"), captured.year, captured.month, captured.day,
-                    )
-                    connection.execute("""
-                        INSERT INTO photos (
-                            folder_root, file_path, file_size, modified_ns, capture_ts,
-                            capture_year, capture_month, capture_day, media_type, video_metadata_version
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                        ON CONFLICT(folder_root, file_path) DO UPDATE SET
-                            file_size=excluded.file_size, modified_ns=excluded.modified_ns,
-                            capture_ts=excluded.capture_ts, capture_year=excluded.capture_year,
-                            capture_month=excluded.capture_month, capture_day=excluded.capture_day,
-                            media_type=excluded.media_type,
-                            video_metadata_version=excluded.video_metadata_version
-                    """, (
-                        self.folder_root, resolved, file_size, modified_ns, *values,
-                        media_type, VIDEO_METADATA_VERSION,
-                    ))
                 except Exception:
                     errors += 1
                     return
+                values = (None, None, None, None) if captured is None else (
+                    captured.isoformat(timespec="seconds"), captured.year, captured.month, captured.day,
+                )
+                batch.append((self.folder_root, resolved, file_size, modified_ns, *values,
+                              media_type, VIDEO_METADATA_VERSION))
                 updated += 1
-                pending += 1
-                if pending >= BATCH_COMMIT_SIZE:
-                    connection.commit()
-                    pending = 0
+                if len(batch) >= BATCH_COMMIT_SIZE:
+                    write_batch(connection, batch)
 
             def drain(return_when: str) -> None:
                 done, _ = wait(list(in_flight), return_when=return_when)
@@ -134,8 +145,7 @@ class MediaIndexer:
                     self.send("scan_cancelled")
                     return
                 drain(FIRST_COMPLETED)
-            if pending:
-                connection.commit()
+            write_batch(connection, batch)
             if not self.folder.is_dir():
                 # The folder went away mid-scan; what wasn't seen may still be there.
                 self.send("scan_error", message=f"Media folder became unavailable: {self.folder}")
@@ -181,6 +191,7 @@ class MediaIndexer:
             if connection is not None:
                 # Keep rows already indexed before a cancel, so the next scan doesn't redo them.
                 try:
+                    write_batch(connection, batch)
                     if connection.in_transaction:
                         connection.commit()
                 except sqlite3.Error:

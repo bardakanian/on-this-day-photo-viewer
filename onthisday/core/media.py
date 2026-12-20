@@ -371,7 +371,9 @@ def get_cached_thumbnail(path: Path, media_type: str, file_size: int, modified_n
         else:
             _image_thumbnail(path, target, edge)
         return target
-    except (OSError, ValueError):
+    except Exception:
+        # Not only OSError and ValueError: a damaged HEIC makes pillow-heif raise RuntimeError, and an
+        # escaped error would stop the background preview saver at the same file on every run.
         try:
             target.unlink(missing_ok=True)
             # Remember the failure so the file isn't re-decoded every time it is shown.
