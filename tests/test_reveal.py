@@ -21,7 +21,7 @@ class RevealCommandTests(unittest.TestCase):
 
     def test_linux_opens_the_folder(self):
         path = Path("/Photos/2020/a.jpg")
-        self.assertEqual(media.reveal_command(path, "linux"), ["xdg-open", "/Photos/2020"])
+        self.assertEqual(media.reveal_command(path, "linux"), ["xdg-open", str(path.parent)])
         self.assertEqual(media.reveal_label("linux"), "Show in Folder")
 
     def test_missing_file_is_reported_without_running_anything(self):
