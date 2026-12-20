@@ -1,13 +1,14 @@
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QKeySequence, QPixmap, QShortcut
 from PySide6.QtMultimedia import QMediaPlayer
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QStackedWidget, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QMenu, QPushButton, QStackedWidget, QVBoxLayout, QWidget
 
 from ...core.constants import THUMBNAIL_EDGE
-from ...core.media import read_only_trash_reason
+from ...core.media import read_only_trash_reason, reveal_label
 from ...core.metadata import MediaMetadata, metadata_rows
 from ...core.timeformat import DEFAULT_TIME_FORMAT, format_capture
 from ...core.models import ViewerItem
+from ..share import SHARE_LABEL, share_available
 from ..viewer_images import PLACEHOLDER, ViewerImageLoader
 from ..viewer_metadata import ViewerMetadataLoader
 from ..widgets.image_canvas import ImageCanvas
@@ -26,6 +27,8 @@ class ViewerPage(QWidget):
     closed = Signal()
     open_externally_requested = Signal(object)  # ViewerItem
     trash_requested = Signal(object)            # ViewerItem
+    reveal_requested = Signal(object)           # ViewerItem
+    share_requested = Signal(object)            # ViewerItem
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -101,9 +104,20 @@ class ViewerPage(QWidget):
         self.info_button.setCheckable(True)
         self.info_button.toggled.connect(self._set_info_visible)
         bar.addWidget(self.info_button)
-        self.open_button = self._button("Open in Default App", "Open in the default app")
-        self.open_button.clicked.connect(self._open_externally)
-        bar.addWidget(self.open_button)
+        # Less-used ways out of the app share one menu, to keep the bar short.
+        self.more_button = self._button("⋯", "More: open in the default app or show in its folder", compact=True)
+        self.more_menu = QMenu(self.more_button)
+        self.open_action = self.more_menu.addAction("Open in Default App", self._open_externally)
+        # Text after a tab is shown as the item's shortcut. A real shortcut on the action would clash
+        # with the viewer's own ⌘⇧R, and Qt runs neither when two share a key.
+        self.reveal_action = self.more_menu.addAction(f"{reveal_label()}\t{native_keys('Ctrl+Shift+R')}",
+                                                      self._reveal_current)
+        self.more_button.setMenu(self.more_menu)
+        bar.addWidget(self.more_button)
+        self.share_button = self._button(SHARE_LABEL, "Share with AirDrop, Messages, Mail and more")
+        self.share_button.clicked.connect(self._share_current)
+        self.share_button.setVisible(share_available())
+        bar.addWidget(self.share_button)
         self.trash_button = trash = self._button("Move to Trash", f"Move to Trash ({native_keys('Ctrl+Backspace')})")
         trash.setProperty("variant", "danger")
         trash.clicked.connect(self._trash_current)
@@ -148,6 +162,7 @@ class ViewerPage(QWidget):
         shortcut("Ctrl+-", self.canvas.zoom_out)
         shortcut("Ctrl+0", self.canvas.toggle_actual_size)
         shortcut("Ctrl+Backspace", self._trash_current)
+        shortcut("Ctrl+Shift+R", self._reveal_current)
         shortcut("I", self.info_button.toggle)
         shortcut("L", self.play_live)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
@@ -174,11 +189,12 @@ class ViewerPage(QWidget):
         be opened elsewhere or moved to the Trash."""
         self.offline = offline
         self.read_only = read_only
-        for button in (self.open_button, self.trash_button, self.live_button):
+        for button in (self.more_button, self.share_button, self.trash_button, self.live_button):
             button.setEnabled(not offline)
         reason = "The library's drive isn't connected"
         self.live_button.setToolTip(reason if offline else "Play the Live Photo (L)")
-        self.open_button.setToolTip(reason if offline else "Open in the default app")
+        self.more_button.setToolTip(reason if offline else "More: open in the default app or show in its folder")
+        self.share_button.setToolTip(reason if offline else "Share with AirDrop, Messages, Mail and more")
         self.trash_button.setEnabled(not offline and not read_only)
         self.trash_button.setToolTip(reason if offline else read_only_trash_reason() if read_only
                                      else f"Move to Trash ({native_keys('Ctrl+Backspace')})")
@@ -432,6 +448,14 @@ class ViewerPage(QWidget):
     def _open_externally(self) -> None:
         if self.current_item is not None:
             self.open_externally_requested.emit(self.current_item)
+
+    def _reveal_current(self) -> None:
+        if self.current_item is not None and not self.offline:
+            self.reveal_requested.emit(self.current_item)
+
+    def _share_current(self) -> None:
+        if self.current_item is not None and not self.offline:
+            self.share_requested.emit(self.current_item)
 
     def _trash_current(self) -> None:
         if self.current_item is not None and not self.offline and not self.read_only:

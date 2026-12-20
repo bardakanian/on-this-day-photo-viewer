@@ -2,6 +2,16 @@
 
 With every change, bump `VERSION` in `onthisday/core/constants.py` and add an entry here.
 
+## 1.23.0 — 2026-12-20
+- The viewer's **Open in Default App** and **Show in Finder** buttons moved into one **⋯** menu, so the top bar is shorter. **⌘⇧R** still shows the file in Finder.
+
+## 1.22.0 — 2026-12-20
+- **Share…** on macOS opens the system share menu for a photo or video: AirDrop, Messages, Mail, Notes, Photos and the rest. It's a button in the viewer and an item in the right-click menu of gallery tiles and Video Library rows. It's unavailable while the library's drive is disconnected, and isn't shown on Windows.
+- New macOS dependency: `pyobjc-framework-Cocoa`, which lets the app open the share menu. The standalone build bundles it.
+
+## 1.21.0 — 2026-12-20
+- **Show in Finder** (Show in File Explorer on Windows) opens the folder a photo or video is in, with the file selected. It's a button in the viewer (**⌘⇧R**) and an item in the right-click menu of gallery tiles and Video Library rows. It's unavailable while the library's drive is disconnected.
+
 ## 1.20.1 — 2026-12-06
 - `tools/make_launcher.py` puts `On This Day.app` on the Desktop on macOS instead of in `/Applications` (the `--user` option is gone), so there's one launcher. Windows is unchanged.
 

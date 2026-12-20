@@ -412,6 +412,35 @@ def open_in_default_app(path: Path) -> tuple[bool, str | None]:
         return False, str(exc)
 
 
+def reveal_label(platform: str = sys.platform) -> str:
+    """What the file manager is called, for the button and menu item that show a file in it."""
+    if platform == "darwin":
+        return "Show in Finder"
+    if platform.startswith("win"):
+        return "Show in File Explorer"
+    return "Show in Folder"
+
+
+def reveal_command(path: Path, platform: str = sys.platform) -> list[str] | str:
+    """The command that opens the folder holding `path`, with the file selected where the system can."""
+    if platform == "darwin":
+        return ["open", "-R", str(path)]
+    if platform.startswith("win"):
+        # Explorer parses its own command line, so the path is quoted after "/select," by hand.
+        return f'explorer /select,"{path}"'
+    return ["xdg-open", str(path.parent)]
+
+
+def reveal_in_file_manager(path: Path) -> tuple[bool, str | None]:
+    if not path.exists():
+        return False, f"{path} no longer exists."
+    try:
+        subprocess.Popen(reveal_command(path), creationflags=_NO_CONSOLE)
+        return True, None
+    except OSError as exc:
+        return False, str(exc)
+
+
 def load_display_image(path: Path, max_edge: int) -> Image.Image:
     """Decode a photo for the viewer: EXIF-rotated, at most `max_edge` on its longest side."""
     with Image.open(path) as image:

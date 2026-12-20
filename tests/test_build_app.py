@@ -29,6 +29,13 @@ class BuildAppTests(unittest.TestCase):
         self.assertEqual(arguments[arguments.index("--name") + 1], APP_NAME)
         self.assertIn("--windowed", arguments)
 
+    def test_mac_build_includes_pyobjc_for_the_share_menu(self):
+        with patch.object(self.build_app.sys, "platform", "darwin"):
+            arguments = self.build_app.pyinstaller_arguments(None)
+        self.assertIn("AppKit", arguments)
+        with patch.object(self.build_app.sys, "platform", "win32"):
+            self.assertNotIn("AppKit", self.build_app.pyinstaller_arguments(None))
+
     def test_mac_bundle_carries_the_version_and_is_re_signed(self):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp:
             bundle = Path(temp) / f"{APP_NAME}.app"

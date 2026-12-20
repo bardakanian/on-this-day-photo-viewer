@@ -9,10 +9,12 @@ from ...core.constants import THUMBNAIL_EDGE
 from ...core.gallery_layout import (
     DEFAULT_TILE, MARGIN, MAX_TILE, MIN_TILE, ZOOM_STEP, Cell, GalleryLayout, layout_sections,
 )
-from ...core.media import get_cached_thumbnail, other_thumbnail_edge, read_only_trash_reason, thumbnail_cache_path
+from ...core.media import (get_cached_thumbnail, other_thumbnail_edge, read_only_trash_reason, reveal_label,
+                           thumbnail_cache_path)
 from ...core.models import MediaRecord
 from ...core.timeformat import DEFAULT_TIME_FORMAT, format_capture
 from ...core.workqueue import WorkQueue
+from ..share import SHARE_LABEL, share_available
 from ..theme.colors import LIGHT, Palette
 from ..theme.metrics import Metrics
 from ..theme.typography import Typography
@@ -128,6 +130,8 @@ class GalleryGrid(QAbstractScrollArea):
 
     open_requested = Signal(object)    # MediaRecord
     delete_requested = Signal(object)  # MediaRecord
+    reveal_requested = Signal(object)  # MediaRecord
+    share_requested = Signal(object)   # MediaRecord
     tile_size_changed = Signal(int)    # after zooming, so the size can be remembered
 
     def __init__(self, parent=None):
@@ -503,10 +507,14 @@ class GalleryGrid(QAbstractScrollArea):
         return super().event(event)
 
     def context_menu(self, record: MediaRecord) -> QMenu:
-        """What right-clicking a tile offers: opening it, and moving it to the Trash when that's possible."""
+        """What right-clicking a tile offers: opening it, showing it in its folder, and moving it to the Trash
+        when that's possible."""
         menu = QMenu(self)
         menu.addAction("Open", lambda: self.open_requested.emit(record))
         if not self.offline:
+            menu.addAction(reveal_label(), lambda: self.reveal_requested.emit(record))
+            if share_available():
+                menu.addAction(SHARE_LABEL, lambda: self.share_requested.emit(record))
             menu.addSeparator()
             trash = menu.addAction(TRASH_LABEL, lambda: self.delete_requested.emit(record))
             trash.setEnabled(not self.read_only)

@@ -142,6 +142,7 @@ Python dependencies are installed from `requirements.txt`:
 - [pillow-heif](https://github.com/bigcat88/pillow_heif) for HEIC and HEIF support
 - [imageio-ffmpeg](https://github.com/imageio/imageio-ffmpeg) for video metadata
   and thumbnails
+- [PyObjC](https://pyobjc.readthedocs.io/) (macOS only) for the **Share…** menu
 
 The app still starts if HEIC/HEIF or FFmpeg support is unavailable, but the related
 media formats or video features will be limited.
@@ -257,13 +258,14 @@ Open **Settings > Video Library…** (or press **⌘⇧V**) to browse every inde
 selected folder. The
 table can be searched and sorted by its visible columns. Search matches the filename,
 media type, capture timestamp, and containing folder shown in the table. Double-click
-a row, or right-click it and choose **Open Video**, to play it in the viewer.
+a row, or right-click it and choose **Open Video**, to play it in the viewer (or **Show in Finder** to open its folder).
 
 ### View photos and videos
 
 Opening an item shows it full-window, with the main toolbar hidden. The top bar shows
 the filename and capture date, your position in the list (for example **3 of 12**),
-and buttons for **Info**, **Open in Default App** and **Move to Trash**.
+and buttons for **Info**, **⋯** (**Open in Default App** and **Show in Finder**), **Share…**
+(macOS: AirDrop, Messages, Mail and more) and **Move to Trash**.
 
 - **Moving between items:** use **←** and **→** (or the arrow buttons), and **Home**
   or **End** for the first or last item. From the gallery, this steps through every
@@ -434,6 +436,7 @@ In the viewer:
 | Play a Live Photo | `L` |
 | Zoom in / out | `⌘=` / `⌘−` |
 | Fit or actual size | `⌘0` |
+| Show in Finder (the file's folder) | `⌘⇧R` |
 | Move to Trash | `⌘⌫` |
 
 ## Project structure
@@ -463,6 +466,7 @@ onthisday/
     ├── pages/            Gallery, Video Library, Library Insights, and the viewer
     ├── theme/            Color palettes, typography, metrics, and stylesheets
     ├── notifications.py  "Scan finished" notifications for long background jobs
+    ├── share.py          The macOS share menu (AirDrop, Messages, Mail…)
     ├── viewer_images.py  Background photo decoding with neighbour prefetch
     ├── viewer_metadata.py Background reading of Info panel details
     └── widgets/          Gallery grid, photo canvas, video player, Info panel, and shared controls

@@ -6,8 +6,10 @@ from PySide6.QtWidgets import (
     QAbstractItemView, QHBoxLayout, QLabel, QPushButton, QStackedWidget, QTableView, QVBoxLayout, QWidget,
 )
 
+from ...core.media import reveal_label
 from ...core.models import VideoRecord
 from ...core.timeformat import DEFAULT_TIME_FORMAT, format_time
+from ..share import SHARE_LABEL, share_available
 from ..widgets.common import EmptyState, PageHeader, SearchBox
 
 
@@ -91,6 +93,8 @@ class VideosPage(QWidget):
     back_requested = Signal()
     open_requested = Signal(object, int)  # rows as currently sorted and filtered, index to open
     refresh_requested = Signal()
+    reveal_requested = Signal(object)  # VideoRecord
+    share_requested = Signal(object)   # VideoRecord
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -139,6 +143,11 @@ class VideosPage(QWidget):
         self.table.setContextMenuPolicy(Qt.ContextMenuPolicy.ActionsContextMenu)
         open_action = self.table.addAction("Open Video")
         open_action.triggered.connect(self.open_selected)
+        reveal_action = self.table.addAction(reveal_label())
+        reveal_action.triggered.connect(self.reveal_selected)
+        if share_available():
+            share_action = self.table.addAction(SHARE_LABEL)
+            share_action.triggered.connect(self.share_selected)
         self.results = QStackedWidget()
         self.empty = EmptyState("No videos indexed", "Rescan your media library to discover supported video files.")
         self.results.addWidget(self.table)
@@ -172,6 +181,18 @@ class VideosPage(QWidget):
         rows = [self.model.rows[self.proxy.mapToSource(self.proxy.index(row, 0)).row()]
                 for row in range(self.proxy.rowCount())]
         self.open_requested.emit(rows, index.row())
+
+    def selected_record(self) -> VideoRecord | None:
+        indexes = self.table.selectionModel().selectedRows()
+        return self.model.rows[self.proxy.mapToSource(indexes[0]).row()] if indexes else None
+
+    def reveal_selected(self) -> None:
+        if (row := self.selected_record()) is not None:
+            self.reveal_requested.emit(row)
+
+    def share_selected(self) -> None:
+        if (row := self.selected_record()) is not None:
+            self.share_requested.emit(row)
 
     def open_selected(self) -> None:
         indexes = self.table.selectionModel().selectedRows()

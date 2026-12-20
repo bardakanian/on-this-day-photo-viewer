@@ -15,6 +15,8 @@ class GalleryPage(QWidget):
     choose_folder_requested = Signal()
     open_requested = Signal(object)
     delete_requested = Signal(object)
+    reveal_requested = Signal(object)
+    share_requested = Signal(object)
     tile_size_changed = Signal(int)
 
     def __init__(self, parent=None):
@@ -31,6 +33,8 @@ class GalleryPage(QWidget):
         self.grid = GalleryGrid()
         self.grid.open_requested.connect(self.open_requested)
         self.grid.delete_requested.connect(self.delete_requested)
+        self.grid.reveal_requested.connect(self.reveal_requested)
+        self.grid.share_requested.connect(self.share_requested)
         self.grid.tile_size_changed.connect(self.tile_size_changed)
         self.results.addWidget(self.grid)
         self.empty = EmptyState("", "")

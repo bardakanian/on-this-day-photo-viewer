@@ -12,9 +12,12 @@ from pathlib import Path
 from unittest.mock import patch
 
 from PIL import Image
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QPixmap
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
+from onthisday.core.media import reveal_label
 from onthisday.core.models import ViewerItem
 from onthisday.ui import viewer_images
 from onthisday.ui.pages.viewer_page import ViewerPage
@@ -93,6 +96,70 @@ class ViewerJumpTests(ViewerTestCase):
             self.assertIsNotNone(canvas._state, "black screen: photo decoded but has nowhere to be drawn")
             self.assertEqual(canvas._natural, (2000, 3000))
             viewer.shutdown()
+
+
+class RevealButtonTests(ViewerTestCase):
+    def test_button_asks_to_show_the_current_file(self):
+        viewer = ViewerPage()
+        viewer.show_items(self.items, 1)
+        revealed = []
+        viewer.reveal_requested.connect(revealed.append)
+        viewer.reveal_action.trigger()
+        self.assertEqual(revealed, [self.items[1]])
+        viewer.shutdown()
+
+    def test_offline_disables_the_button(self):
+        viewer = ViewerPage()
+        viewer.show_items(self.items, 0)
+        viewer.set_offline(True)
+        self.assertFalse(viewer.more_button.isEnabled())
+        revealed = []
+        viewer.reveal_requested.connect(revealed.append)
+        viewer._reveal_current()
+        self.assertEqual(revealed, [])
+        viewer.shutdown()
+
+
+class MoreMenuTests(ViewerTestCase):
+    def test_menu_holds_open_and_show_in_folder(self):
+        viewer = ViewerPage()
+        viewer.show_items(self.items, 0)
+        self.assertIs(viewer.more_button.menu(), viewer.more_menu)
+        self.assertEqual([action.text().split("\t")[0] for action in viewer.more_menu.actions()],
+                         ["Open in Default App", reveal_label()])
+        opened = []
+        viewer.open_externally_requested.connect(opened.append)
+        viewer.open_action.trigger()
+        self.assertEqual(opened, [self.items[0]])
+        viewer.shutdown()
+
+
+    def test_shortcut_shows_the_file_in_its_folder(self):
+        viewer = ViewerPage()
+        viewer.resize(900, 600)
+        viewer.show()
+        viewer.show_items(self.items, 0)
+        revealed = []
+        viewer.reveal_requested.connect(revealed.append)
+        viewer.activateWindow()
+        self.assertTrue(QTest.qWaitForWindowActive(viewer))
+        QTest.keyClick(viewer, Qt.Key.Key_R, Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier)
+        APP.processEvents()
+        self.assertEqual(revealed, [self.items[0]])
+        viewer.shutdown()
+
+
+class ShareButtonTests(ViewerTestCase):
+    def test_button_asks_to_share_the_current_file(self):
+        viewer = ViewerPage()
+        viewer.show_items(self.items, 2)
+        shared = []
+        viewer.share_requested.connect(shared.append)
+        viewer.share_button.click()
+        self.assertEqual(shared, [self.items[2]])
+        viewer.set_offline(True)
+        self.assertFalse(viewer.share_button.isEnabled())
+        viewer.shutdown()
 
 
 class InfoPanelTests(ViewerTestCase):
