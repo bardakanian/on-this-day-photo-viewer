@@ -28,7 +28,15 @@ class RevealCommandTests(unittest.TestCase):
         with patch.object(media.subprocess, "Popen") as popen:
             success, detail = media.reveal_in_file_manager(Path("/no/such/file.jpg"))
         self.assertFalse(success)
-        self.assertIn("no longer exists", detail)
+        self.assertIn("can't be found", detail)
+        popen.assert_not_called()
+
+    def test_opening_a_missing_file_is_reported_too(self):
+        # `open` fails on its own later, where nobody sees it.
+        with patch.object(media.subprocess, "Popen") as popen:
+            success, detail = media.open_in_default_app(Path("/no/such/file.jpg"))
+        self.assertFalse(success)
+        self.assertIn("can't be found", detail)
         popen.assert_not_called()
 
     def test_existing_file_runs_the_command(self):

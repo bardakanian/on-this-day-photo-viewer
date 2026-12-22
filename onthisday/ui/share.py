@@ -24,13 +24,13 @@ def share_available() -> bool:
 
 
 def show_share_menu(paths: list[Path], anchor: QWidget, rect: QRect | None = None) -> tuple[bool, str | None]:
-    """Show the share menu for `paths`, pointing at `rect` in `anchor` (its whole area by default)."""
+    """Show the share menu for `paths`, pointing at `rect` in `anchor` (its whole area by default).
+
+    Doesn't touch the disk: check that the files exist off the UI thread first.
+    """
     global _picker
     if not share_available():
         return False, "Sharing is available on macOS only."
-    missing = [path for path in paths if not path.exists()]
-    if missing:
-        return False, f"{missing[0]} no longer exists."
     import objc
     from AppKit import NSMaxYEdge, NSSharingServicePicker
     from Foundation import NSMakeRect, NSURL

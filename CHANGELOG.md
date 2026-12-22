@@ -2,6 +2,12 @@
 
 With every change, bump `VERSION` in `onthisday/core/constants.py` and add an entry here.
 
+## 1.23.1 — 2026-12-21
+- Fix: **Show in Finder** and **Share…** in the Video Library's right-click menu are greyed out while the library's drive is disconnected, as they already were elsewhere.
+- Fix: **Open in Default App** says so when the file is missing, instead of doing nothing.
+- Fix: opening, showing and sharing a file no longer hold up the window while a sleeping drive wakes. If you move to another photo or page before the drive answers, the share menu isn't shown.
+- Fix: the Share button no longer appears for an instant as a window of its own at startup.
+
 ## 1.23.0 — 2026-12-20
 - The viewer's **Open in Default App** and **Show in Finder** buttons moved into one **⋯** menu, so the top bar is shorter. **⌘⇧R** still shows the file in Finder.
 
