@@ -116,8 +116,9 @@ class ViewerPage(QWidget):
         bar.addWidget(self.more_button)
         self.share_button = self._button(SHARE_LABEL, "Share with AirDrop, Messages, Mail and more")
         self.share_button.clicked.connect(self._share_current)
-        self.share_button.setVisible(share_available())
         bar.addWidget(self.share_button)
+        # Only once it is in the bar: showing a widget that has no parent opens it as a window.
+        self.share_button.setVisible(share_available())
         self.trash_button = trash = self._button("Move to Trash", f"Move to Trash ({native_keys('Ctrl+Backspace')})")
         trash.setProperty("variant", "danger")
         trash.clicked.connect(self._trash_current)

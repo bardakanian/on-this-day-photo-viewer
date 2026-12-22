@@ -401,7 +401,15 @@ def read_only_trash_reason() -> str:
     return f"{reason} macOS can read NTFS drives but can't change them." if sys.platform == "darwin" else reason
 
 
+def missing_file_reason(path: Path) -> str:
+    return f"“{path.name}” can't be found."
+
+
 def open_in_default_app(path: Path) -> tuple[bool, str | None]:
+    """Checks the file, which can wait for a sleeping drive: call it off the UI thread."""
+    # `open` runs on its own and reports a missing file to nobody, so check first.
+    if not path.exists():
+        return False, missing_file_reason(path)
     try:
         if sys.platform == "darwin":
             subprocess.Popen(["open", str(path)])
@@ -434,8 +442,9 @@ def reveal_command(path: Path, platform: str = sys.platform) -> list[str] | str:
 
 
 def reveal_in_file_manager(path: Path) -> tuple[bool, str | None]:
+    """Checks the file, which can wait for a sleeping drive: call it off the UI thread."""
     if not path.exists():
-        return False, f"{path} no longer exists."
+        return False, missing_file_reason(path)
     try:
         subprocess.Popen(reveal_command(path), creationflags=_NO_CONSOLE)
         return True, None

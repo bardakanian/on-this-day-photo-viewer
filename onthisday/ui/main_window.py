@@ -15,8 +15,8 @@ from ..core import activity_log
 from ..core.constants import APP_NAME, AUTO_RESCAN_SECONDS, VERSION
 from ..core.database import MediaRepository
 from ..core.indexer import MediaIndexer
-from ..core.media import (FFMPEG_ENABLED, HEIC_ENABLED, is_read_only_folder, open_in_default_app, reveal_in_file_manager,
-                          thumbnail_cache_files)
+from ..core.media import (FFMPEG_ENABLED, HEIC_ENABLED, is_read_only_folder, missing_file_reason, open_in_default_app,
+                          reveal_in_file_manager, thumbnail_cache_files)
 from ..core.metadata import format_file_size
 from ..core.models import MediaRecord, VideoRecord, ViewerItem
 from ..core.preview_cache import CacheUsage, cache_usage, delete_previews
@@ -73,6 +73,31 @@ class AnalyticsLoadTask(QRunnable):
             self.emit(event)
         except RuntimeError:
             # The window may close while this short database task is finishing.
+            pass
+
+
+class FileEvents(QObject):
+    finished = Signal(object, object)  # callback, result
+
+
+class FileTask(QRunnable):
+    """Run `work` off the UI thread (it may wait for a sleeping drive), then `done(result)` on it."""
+
+    def __init__(self, work, done, emit):
+        super().__init__()
+        self.work = work
+        self.done = done
+        self.emit = emit
+
+    def run(self) -> None:
+        try:
+            result = self.work()
+        except Exception as exc:
+            LOGGER.exception("A file command failed")
+            result = (False, str(exc))
+        try:
+            self.emit(self.done, result)
+        except RuntimeError:
             pass
 
 
@@ -160,6 +185,10 @@ class MainWindow(QMainWindow):
         self.gallery_events.received.connect(self._handle_gallery_event)
         self.gallery_pool = QThreadPool(self)
         self.gallery_pool.setMaxThreadCount(1)
+        self.file_events = FileEvents()
+        self.file_events.finished.connect(self._file_task_finished)
+        self.file_pool = QThreadPool(self)
+        self.file_pool.setMaxThreadCount(1)
         self.gallery_request_id = 0
 
         self.setWindowTitle(f"{APP_NAME} {VERSION}")
@@ -480,6 +509,7 @@ class MainWindow(QMainWindow):
             return
         self.library_unavailable = bool(event.get("unavailable"))
         self.library_read_only = bool(event.get("read_only"))
+        self.videos.set_offline(self.library_unavailable)
         records = event.get("records", [])
         if "error" in event:
             LOGGER.error("Could not query gallery records: %s", event["error"])
@@ -616,23 +646,52 @@ class MainWindow(QMainWindow):
             self.videos.search.setFocus()
             self.videos.search.selectAll()
 
+    def _file_task_finished(self, done, result) -> None:
+        # A method, not a plain function: Qt then always runs it on this window's (the UI) thread.
+        done(result)
+
+    def _run_file_task(self, work, done) -> None:
+        self.file_pool.start(FileTask(work, done, self.file_events.finished.emit))
+
+    def _run_file_command(self, command, title: str) -> None:
+        def done(result: tuple[bool, str | None]) -> None:
+            success, detail = result
+            if not success:
+                self._error(title, "The file may have moved, its drive may be disconnected, or you may not have "
+                            "permission to access it.\n\n" + (detail or ""))
+
+        self._run_file_task(command, done)
+
     def open_media(self, path: Path) -> None:
-        success, detail = open_in_default_app(path)
-        if not success:
-            self._error("Unable to open file", "The file may have moved or you may not have permission to access it.\n\n" + (detail or ""))
+        self._run_file_command(lambda: open_in_default_app(path), "Unable to open file")
 
     def reveal_media(self, path: Path) -> None:
-        success, detail = reveal_in_file_manager(path)
-        if not success:
-            self._error("Unable to show file", "The file may have moved or its drive may be disconnected.\n\n" + (detail or ""))
+        self._run_file_command(lambda: reveal_in_file_manager(path), "Unable to show file")
 
     def share_media(self, path: Path, anchor: QWidget, rect: QRect | None = None) -> None:
         """Show the macOS share menu at `rect` in `anchor`, or at the mouse pointer (after a right-click)."""
         if rect is None:
             rect = QRect(anchor.mapFromGlobal(QCursor.pos()), QSize(1, 1))
-        success, detail = show_share_menu([path], anchor, rect)
-        if not success:
-            self._error("Unable to share file", "The file may have moved or its drive may be disconnected.\n\n" + (detail or ""))
+
+        def check() -> tuple[bool, str | None]:
+            return (True, None) if path.exists() else (False, missing_file_reason(path))
+
+        def done(result: tuple[bool, str | None]) -> None:
+            # Checking can take a while on a sleeping drive: by now another page or photo may be showing.
+            if not anchor.isVisible():
+                return
+            if self.stack.currentWidget() is self.viewer:
+                item = self.viewer.current_item
+                if item is None or item.path != path:
+                    return
+            success, detail = result
+            if success:
+                success, detail = show_share_menu([path], anchor, rect)
+            if not success:
+                self._error("Unable to share file",
+                            "The file may have moved or its drive may be disconnected.\n\n" + (detail or ""))
+
+        self._run_file_task(check, done)
 
     def delete_media(self, record: MediaRecord | ViewerItem) -> bool:
         """Ask, then move one item to Trash. Returns True if it was moved."""
@@ -963,6 +1022,7 @@ class MainWindow(QMainWindow):
         self.cache_stop.set()
         self.analytics_pool.clear()
         self.gallery_pool.clear()
+        self.file_pool.clear()
         self.gallery.shutdown()
         self.viewer.shutdown()
         event.accept()

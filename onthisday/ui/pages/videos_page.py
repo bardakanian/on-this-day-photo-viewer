@@ -145,9 +145,11 @@ class VideosPage(QWidget):
         open_action.triggered.connect(self.open_selected)
         reveal_action = self.table.addAction(reveal_label())
         reveal_action.triggered.connect(self.reveal_selected)
+        self.file_actions = [reveal_action]  # these need the file itself, not just the index
         if share_available():
             share_action = self.table.addAction(SHARE_LABEL)
             share_action.triggered.connect(self.share_selected)
+            self.file_actions.append(share_action)
         self.results = QStackedWidget()
         self.empty = EmptyState("No videos indexed", "Rescan your media library to discover supported video files.")
         self.results.addWidget(self.table)
@@ -157,6 +159,11 @@ class VideosPage(QWidget):
 
     def set_time_format(self, time_format: str) -> None:
         self.model.set_time_format(time_format)
+
+    def set_offline(self, offline: bool) -> None:
+        """While the library's drive is disconnected, files can't be shown in their folder or shared."""
+        for action in self.file_actions:
+            action.setEnabled(not offline)
 
     def set_records(self, rows: list[VideoRecord]) -> None:
         self.model.replace(rows)
