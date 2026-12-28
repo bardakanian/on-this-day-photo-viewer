@@ -4,6 +4,7 @@ import threading
 import time
 import unittest
 
+import tests  # noqa: F401  keeps the real app data out of reach
 from onthisday.core.stallwatch import StallWatchdog, capture_stack, log_stall, Stall
 
 

@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 from PIL import Image
 
+import tests  # noqa: F401  keeps the real app data out of reach
 from onthisday.core import media, metadata
 from onthisday.core.metadata import MediaMetadata, format_file_size, metadata_rows, parse_ffmpeg_probe
 

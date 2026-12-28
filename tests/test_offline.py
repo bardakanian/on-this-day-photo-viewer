@@ -18,6 +18,7 @@ from PIL import Image
 from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import QApplication, QMessageBox
 
+import tests  # noqa: F401  keeps the real app data out of reach
 from onthisday.core import database, media, settings, thumbnail_warmer
 from onthisday.core.database import MediaRepository
 from onthisday.core.metadata import MediaMetadata, metadata_rows
@@ -174,6 +175,13 @@ class UnpluggedBrowsingTests(IsolatedAppData):
             APP.processEvents()
             time.sleep(0.01)
         self.assertTrue(condition(), "timed out")
+
+    def test_a_window_closed_before_startup_starts_nothing(self):
+        self.window.close()
+        with patch.object(self.window, "start_saving_previews") as start:
+            APP.processEvents()
+            self.window._startup()
+        start.assert_not_called()
 
     def test_gallery_and_viewer_use_saved_previews(self):
         APP.processEvents()

@@ -14,6 +14,7 @@ from unittest.mock import patch
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication
 
+import tests  # noqa: F401  keeps the real app data out of reach
 from onthisday.core import settings
 from onthisday.core.metadata import MediaMetadata, metadata_rows
 from onthisday.core.models import VideoRecord, ViewerItem

@@ -10,7 +10,7 @@ from ...core.gallery_layout import (
     DEFAULT_TILE, MARGIN, MAX_TILE, MIN_TILE, ZOOM_STEP, Cell, GalleryLayout, layout_sections,
 )
 from ...core.media import (get_cached_thumbnail, other_thumbnail_edge, read_only_trash_reason, reveal_label,
-                           thumbnail_cache_path)
+                           saved_thumbnail)
 from ...core.models import MediaRecord
 from ...core.timeformat import DEFAULT_TIME_FORMAT, format_capture
 from ...core.workqueue import WorkQueue
@@ -87,17 +87,16 @@ class ThumbnailLoader(QObject):
             emit(key, _load_filling(result, size), pixels, True)
 
         def read():
-            saved = thumbnail_cache_path(record.path, record.file_size, record.modified_ns, edge)
-            if saved.exists():
+            saved = saved_thumbnail(record.path, record.file_size, record.modified_ns, edge)
+            if saved is not None:
                 emit(key, _load_filling(saved, size), pixels, True)
                 return
             # The other quality's preview stands in while this one is being made.
-            spare = thumbnail_cache_path(record.path, record.file_size, record.modified_ns,
-                                         other_thumbnail_edge(edge))
+            spare = saved_thumbnail(record.path, record.file_size, record.modified_ns, other_thumbnail_edge(edge))
             if not generate_missing:
-                emit(key, _load_filling(spare, size) if spare.exists() else None, pixels, True)
+                emit(key, _load_filling(spare, size) if spare is not None else None, pixels, True)
                 return
-            if spare.exists():
+            if spare is not None:
                 emit(key, _load_filling(spare, size), pixels, False)
             self._generate.submit(key, generate)
 

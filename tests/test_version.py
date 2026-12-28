@@ -14,6 +14,7 @@ from unittest.mock import patch
 
 from PySide6.QtWidgets import QApplication
 
+import tests  # noqa: F401  keeps the real app data out of reach
 from onthisday.core.constants import APP_NAME, VERSION
 from onthisday.core.settings import AppSettings, SettingsStore
 from onthisday.ui.main_window import MainWindow
