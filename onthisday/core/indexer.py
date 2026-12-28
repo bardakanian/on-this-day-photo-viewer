@@ -9,6 +9,7 @@ from .constants import BATCH_COMMIT_SIZE, SUPPORTED_EXTENSIONS, VIDEO_METADATA_V
 from .database import VISIBLE, open_database
 from .live_photos import live_pair_links, repair_live_photos
 from .media import HEIC_ENABLED, get_capture_date, media_type_for_path, prune_thumbnail_cache
+from .preview_cache import rename_old_previews
 
 METADATA_WORKERS = min(8, os.cpu_count() or 4)
 # System folders that hold copies, caches, or deleted files rather than the user's own media.
@@ -75,6 +76,11 @@ class MediaIndexer:
             if not self.folder.is_dir():
                 self.send("scan_error", message=f"Media folder is unavailable: {self.folder}")
                 return
+            try:
+                # Before the gallery asks for previews of what this scan finds.
+                rename_old_previews()
+            except (OSError, sqlite3.Error):
+                pass  # tried again next time
             connection = open_database()
             cached = {
                 row[0]: (row[1], row[2], row[3], row[4])

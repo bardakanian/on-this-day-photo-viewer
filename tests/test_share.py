@@ -13,6 +13,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtCore import QEvent, QObject
 from PySide6.QtWidgets import QApplication, QPushButton, QWidget
 
+import tests  # noqa: F401  keeps the real app data out of reach
 from onthisday.core.models import ViewerItem
 from onthisday.ui import main_window, share
 from onthisday.ui.main_window import MainWindow

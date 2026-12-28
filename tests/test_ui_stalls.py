@@ -14,6 +14,7 @@ from PySide6.QtCore import QEvent
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QApplication
 
+import tests  # noqa: F401  keeps the real app data out of reach
 from onthisday.core.models import MediaRecord
 from onthisday.ui.theme.manager import ThemeManager
 from onthisday.ui.widgets.common import SearchBox

@@ -14,6 +14,7 @@ from unittest.mock import patch
 
 from PySide6.QtWidgets import QApplication
 
+import tests  # noqa: F401  keeps the real app data out of reach
 from onthisday.core import database, indexer, media, settings
 from onthisday.core.indexer import MediaIndexer
 from onthisday.core.live_photos import PairingRow, pair_live_photos, repair_live_photos

@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+import tests  # noqa: F401  keeps the real app data out of reach
 from onthisday.core import media
 
 

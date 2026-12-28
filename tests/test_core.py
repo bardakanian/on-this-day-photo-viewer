@@ -12,6 +12,7 @@ from unittest.mock import patch
 
 from PIL import Image
 
+import tests  # noqa: F401  keeps the real app data out of reach
 from onthisday.core import database, indexer, media, settings
 from onthisday.core.indexer import MediaIndexer
 from onthisday.core.settings import SettingsStore
@@ -264,7 +265,7 @@ class StorageTests(unittest.TestCase):
         MediaIndexer(library, threading.Event(), 1, lambda event: None).run()
         stat = photo.stat()
         current = media.get_cached_thumbnail(photo.resolve(), "image", stat.st_size, stat.st_mtime_ns)
-        stale = media.thumbnail_cache_path(photo.resolve(), stat.st_size, stat.st_mtime_ns - 1)
+        stale = media.thumbnail_cache_path(photo.resolve(), stat.st_size, stat.st_mtime_ns - 4_000_000_000)
         stale.write_bytes(b"old preview")
         failed = self.thumb_dir / "0123abcd.failed"
         failed.touch()

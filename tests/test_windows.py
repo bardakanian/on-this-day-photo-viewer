@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 from PIL import Image
 
+import tests  # noqa: F401  keeps the real app data out of reach
 from onthisday.core import media
 
 LAUNCHER = Path(__file__).resolve().parent.parent / "tools" / "make_launcher.py"

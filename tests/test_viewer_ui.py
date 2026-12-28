@@ -17,6 +17,7 @@ from PySide6.QtGui import QPixmap
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
+import tests  # noqa: F401  keeps the real app data out of reach
 from onthisday.core.media import reveal_label
 from onthisday.core.models import ViewerItem
 from onthisday.ui import viewer_images

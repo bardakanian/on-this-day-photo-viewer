@@ -4,6 +4,7 @@ import subprocess
 import sys
 import threading
 import time
+import unicodedata
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Iterable
@@ -242,9 +243,43 @@ def get_capture_date(path: Path, media_type: str) -> datetime | None:
     return capture_date_with_source(path, media_type)[0]
 
 
+# FAT and exFAT drives keep modification times to the even second, rounded up when a file is copied there.
+_COARSEST_MTIME_NS = 2_000_000_000
+
+
+def preview_identity(path: Path, file_size: int, modified_ns: int) -> str:
+    """What a saved preview belongs to: the file's name, size and modification time, not its folder.
+
+    A copy of the library on another drive (or in a moved folder) then uses the previews already saved.
+    The time is rounded the way FAT and exFAT round it, and the name's accents and capitals are evened
+    out, since drives store those differently too.
+    """
+    name = unicodedata.normalize("NFC", path.name).casefold()
+    return f"{name}|{file_size}|{-(-modified_ns // _COARSEST_MTIME_NS)}"
+
+
 def thumbnail_cache_path(path: Path, file_size: int, modified_ns: int, edge: int = THUMBNAIL_EDGE) -> Path:
+    signature = f"preview|{preview_identity(path, file_size, modified_ns)}|edge{edge}"
+    return THUMBNAIL_DIR / f"{hashlib.sha256(signature.encode()).hexdigest()}.jpg"
+
+
+def old_thumbnail_path(path: Path, file_size: int, modified_ns: int, edge: int = THUMBNAIL_EDGE) -> Path:
+    """Where versions before 1.24.0 saved the preview, under a name made from the file's full path."""
     signature = f"{path}|{file_size}|{modified_ns}|edge{edge}"
     return THUMBNAIL_DIR / f"{hashlib.sha256(signature.encode()).hexdigest()}.jpg"
+
+
+def saved_thumbnail(path: Path, file_size: int, modified_ns: int, edge: int = THUMBNAIL_EDGE) -> Path | None:
+    """The preview already saved for this file or a copy of it, or None."""
+    target = thumbnail_cache_path(path, file_size, modified_ns, edge)
+    if target.exists():
+        return target
+    try:
+        # Not renamed yet by preview_cache.rename_old_previews, which may be running right now.
+        os.replace(old_thumbnail_path(path, file_size, modified_ns, edge), target)
+    except OSError:
+        return target if target.exists() else None
+    return target
 
 
 def other_thumbnail_edge(edge: int) -> int:
@@ -252,8 +287,10 @@ def other_thumbnail_edge(edge: int) -> int:
     return THUMBNAIL_EDGE if edge == HIGH_THUMBNAIL_EDGE else HIGH_THUMBNAIL_EDGE
 
 
-def _failure_marker(target: Path) -> Path:
-    return target.with_suffix(".failed")
+def failure_marker_path(path: Path, file_size: int, modified_ns: int, edge: int = THUMBNAIL_EDGE) -> Path:
+    """Marks one file as unreadable. Unlike a preview it belongs to the full path: a file damaged on
+    one drive says nothing about its copy on another."""
+    return old_thumbnail_path(path, file_size, modified_ns, edge).with_suffix(".failed")
 
 
 # Thumbnails are written to a ".part" file and renamed into place, so a half-written file
@@ -267,11 +304,12 @@ def _partial_path(target: Path) -> Path:
 
 
 def thumbnail_cache_files(path: Path, file_size: int, modified_ns: int) -> list[Path]:
-    """Every cache file that may exist for one media item, at either preview quality."""
+    """Every cache file that may exist for one media item, at either preview quality. The previews
+    may be shared with copies of the file."""
     files = []
     for edge in THUMBNAIL_EDGES:
-        target = thumbnail_cache_path(path, file_size, modified_ns, edge)
-        files += [target, _failure_marker(target)]
+        old = old_thumbnail_path(path, file_size, modified_ns, edge)
+        files += [thumbnail_cache_path(path, file_size, modified_ns, edge), old, old.with_suffix(".failed")]
     return files
 
 
@@ -356,10 +394,11 @@ def _video_thumbnail(source: Path, target: Path, edge: int = THUMBNAIL_EDGE) -> 
 def get_cached_thumbnail(path: Path, media_type: str, file_size: int, modified_ns: int,
                          edge: int = THUMBNAIL_EDGE) -> Path | None:
     ensure_app_dirs()
+    saved = saved_thumbnail(path, file_size, modified_ns, edge)
+    if saved is not None:
+        return saved
     target = thumbnail_cache_path(path, file_size, modified_ns, edge)
-    if target.exists():
-        return target
-    failed = _failure_marker(target)
+    failed = failure_marker_path(path, file_size, modified_ns, edge)
     if failed.exists():
         return None
     if media_type == "video" and not FFMPEG_ENABLED:

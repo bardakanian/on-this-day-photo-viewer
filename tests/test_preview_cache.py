@@ -13,6 +13,7 @@ from unittest.mock import patch
 
 from PySide6.QtWidgets import QApplication, QMessageBox
 
+import tests  # noqa: F401  keeps the real app data out of reach
 from onthisday.core import database, indexer, media, preview_cache
 from onthisday.core.indexer import MediaIndexer
 from onthisday.core.preview_cache import CacheUsage, cache_usage, delete_previews, usage_projection, usage_summary

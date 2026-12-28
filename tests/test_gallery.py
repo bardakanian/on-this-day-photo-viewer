@@ -13,6 +13,7 @@ from PySide6.QtCore import QEvent, QPointF, Qt
 from PySide6.QtGui import QMouseEvent
 from PySide6.QtWidgets import QApplication
 
+import tests  # noqa: F401  keeps the real app data out of reach
 from onthisday.core.constants import HIGH_THUMBNAIL_EDGE, THUMBNAIL_EDGE
 from onthisday.core.gallery_layout import (
     DEFAULT_TILE, HEADER_HEIGHT, MARGIN, MAX_TILE, MIN_TILE, SECTION_GAP, SPACING, columns_for, layout_sections,

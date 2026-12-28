@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 from PySide6.QtWidgets import QApplication
 
+import tests  # noqa: F401  keeps the real app data out of reach
 from onthisday.core.progress import Eta, format_duration_words, time_left_text
 from onthisday.core.settings import AppSettings, SettingsStore
 from onthisday.core.thumbnail_warmer import WarmResult

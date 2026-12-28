@@ -85,7 +85,9 @@ saved previews are and what they take on disk. Appearance and time format follow
 2. The app recursively scans supported media and stores file details and detected
    capture dates in a local SQLite index. A preview of each item is cached for sharp
    display, at the size chosen in **Settings > Preview quality**; the other size stands
-   in while a preview is being made.
+   in while a preview is being made. Previews go by a file's name, size and modification
+   time rather than its folder, so a copy of the library on another drive uses the ones
+   already saved.
 3. The gallery queries that index for media captured on the selected month and day,
    then groups the results from newest to oldest year.
 4. Later scans reuse unchanged records, update changed files, and remove index
@@ -326,7 +328,7 @@ Right-click a tile for **Move to Trash**; the viewer has a button and **⌘⌫**
 app shows the exact filename and requires confirmation before asking the operating
 system to move the original file to Trash. In the viewer, playback stops first so the
 file can be moved, and the next item is shown afterwards. After a successful move, the matching SQLite record and cached
-thumbnail are removed and the gallery and Library Insights are refreshed.
+thumbnail (unless another copy of the file uses it) are removed and the gallery and Library Insights are refreshed.
 
 On a read-only drive, Move to Trash is dimmed and explains why. macOS can read NTFS drives
 but can't change them, so to delete files on one, install an NTFS driver, reformat the drive

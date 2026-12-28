@@ -2,6 +2,13 @@
 
 With every change, bump `VERSION` in `onthisday/core/constants.py` and add an entry here.
 
+## 1.24.0 — 2026-12-27
+- Changing to a folder that holds the same files, such as a copy of the library on another drive, uses the previews already saved instead of making them again. A preview now belongs to a file's name, size and modification time (to within the two seconds FAT and exFAT drives round it by), not to its full path, so moving or renaming folders keeps them too. Copies of a file share one preview, which takes less space.
+- Previews saved by earlier versions are renamed once, at the next launch or scan, not made again.
+- Move to Trash keeps the saved preview while another copy of the file still uses it.
+- Fix: a window closed right after opening no longer starts loading the library and saving previews.
+- Tests always use a temporary data folder, so a background thread that outlives its test can't reach the real index and previews.
+
 ## 1.23.1 — 2026-12-21
 - Fix: **Show in Finder** and **Share…** in the Video Library's right-click menu are greyed out while the library's drive is disconnected, as they already were elsewhere.
 - Fix: **Open in Default App** says so when the file is missing, instead of doing nothing.

@@ -16,10 +16,11 @@ from ..core.constants import APP_NAME, AUTO_RESCAN_SECONDS, VERSION
 from ..core.database import MediaRepository
 from ..core.indexer import MediaIndexer
 from ..core.media import (FFMPEG_ENABLED, HEIC_ENABLED, is_read_only_folder, missing_file_reason, open_in_default_app,
-                          reveal_in_file_manager, thumbnail_cache_files)
+                          reveal_in_file_manager)
 from ..core.metadata import format_file_size
 from ..core.models import MediaRecord, VideoRecord, ViewerItem
-from ..core.preview_cache import CacheUsage, cache_usage, delete_previews
+from ..core.preview_cache import (CacheUsage, cache_usage, delete_previews, discard_previews, previews_needed,
+                                  rename_old_previews)
 from ..core.progress import Eta, format_duration_words, time_left_text
 from ..core.settings import SettingsStore
 from ..core.stallwatch import StallWatchdog
@@ -196,6 +197,7 @@ class MainWindow(QMainWindow):
         self.resize(1240, 840)
         self._build_ui()
         self._build_menus()
+        self.closed = False
         QTimer.singleShot(0, self._startup)
 
     @property
@@ -371,6 +373,8 @@ class MainWindow(QMainWindow):
         app_menu.addAction(preferences)
 
     def _startup(self) -> None:
+        if self.closed:
+            return  # closed before it got going: don't start work nothing would stop
         if self.root_folder:
             self.folder_status.setText(str(self.root_folder))
             self.folder_status.setToolTip(str(self.root_folder))
@@ -719,7 +723,6 @@ class MainWindow(QMainWindow):
         if dialog.clickedButton() is not move_button:
             return False
 
-        cached_files = thumbnail_cache_files(record.path, record.file_size, record.modified_ns)
         if not QFile.moveToTrash(str(record.path)):
             self._error("Unable to move file", "The file could not be moved to Trash. Check that it still exists and that you have permission to change it.")
             return False
@@ -730,10 +733,8 @@ class MainWindow(QMainWindow):
             self.repository.remove(folder, record.path)
             if clip_moved:
                 self.repository.remove(folder, clip)
-            for cached in cached_files:
-                cached.unlink(missing_ok=True)
-        except OSError:
-            LOGGER.exception("Media moved to Trash, but cached data could not be removed")
+            self._run_file_task(lambda: discard_previews(record.path, record.file_size, record.modified_ns),
+                                lambda _result: None)
         except Exception:
             LOGGER.exception("Media moved to Trash, but its index record could not be removed")
         if clip is not None and not clip_moved:
@@ -760,6 +761,7 @@ class MainWindow(QMainWindow):
 
         def run():
             try:
+                rename_old_previews()
                 items = in_preview_order(repository.preview_items(folder), date.today())
                 result = warm_thumbnails(items, folder, stop,
                                          lambda done, missing: emit({"stop": stop, "done": done, "missing": missing}),
@@ -895,8 +897,8 @@ class MainWindow(QMainWindow):
         repository, folder = self.repository, self.root_folder
 
         def counted() -> dict:
-            # How many items the library holds, so Settings can say what the previews will grow to.
-            indexed = repository.count_items(folder) if folder is not None else None
+            # How many previews the library needs, so Settings can say what they will grow to.
+            indexed = previews_needed(repository.preview_items(folder)) if folder is not None else None
             return {"stop": stop, "usage": cache_usage(), "indexed": indexed}
 
         def run():
@@ -1014,6 +1016,7 @@ class MainWindow(QMainWindow):
             self.start_indexing(automatic=True)
 
     def closeEvent(self, event: QCloseEvent) -> None:
+        self.closed = True
         if self.stall_watch is not None:
             self.stall_timer.stop()
             self.stall_watch.stop()

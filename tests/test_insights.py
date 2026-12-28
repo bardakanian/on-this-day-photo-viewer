@@ -8,6 +8,7 @@ import unittest
 
 from PySide6.QtWidgets import QApplication
 
+import tests  # noqa: F401  keeps the real app data out of reach
 from onthisday.core.models import AnalyticsResult, YearMediaCount
 from onthisday.ui.pages.insights_page import LibraryInsightsPage
 from onthisday.ui.theme.colors import LIGHT

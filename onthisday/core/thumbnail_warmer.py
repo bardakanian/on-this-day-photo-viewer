@@ -62,7 +62,8 @@ def missing_previews(items: Sequence[PreviewItem], edge: int = THUMBNAIL_EDGE) -
     missing = []
     for item in items:
         target = media.thumbnail_cache_path(item.path, item.file_size, item.modified_ns, edge)
-        if target.name not in names and target.with_suffix(".failed").name not in names:
+        failed = media.failure_marker_path(item.path, item.file_size, item.modified_ns, edge)
+        if target.name not in names and failed.name not in names:
             missing.append(item)
     return missing
 

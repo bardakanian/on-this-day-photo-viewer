@@ -4,6 +4,7 @@ from pathlib import Path
 
 from PIL import Image
 
+import tests  # noqa: F401  keeps the real app data out of reach
 from onthisday.core import media
 from onthisday.core.models import VideoRecord, ViewerItem
 from onthisday.core.zoom import MAX_SCALE, ZoomState

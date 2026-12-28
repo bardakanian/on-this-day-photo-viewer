@@ -12,6 +12,7 @@ from unittest.mock import patch
 
 from PIL import Image
 
+import tests  # noqa: F401  keeps the real app data out of reach
 from onthisday.core import database, indexer, media
 from onthisday.core.indexer import MediaIndexer
 from onthisday.core.models import PreviewItem
@@ -62,8 +63,7 @@ class DamagedPhotoTests(IsolatedAppData):
         item = self.item(photo)
         with patch.object(media, "_image_thumbnail", side_effect=RuntimeError("decoder gave up")):
             self.assertIsNone(media.get_cached_thumbnail(photo, "image", item.file_size, item.modified_ns))
-        target = media.thumbnail_cache_path(photo, item.file_size, item.modified_ns)
-        self.assertTrue(target.with_suffix(".failed").exists())
+        self.assertTrue(media.failure_marker_path(photo, item.file_size, item.modified_ns).exists())
 
     @unittest.skipUnless(media.HEIC_ENABLED, "pillow-heif is not installed")
     def test_damaged_heic_gets_a_failure_marker(self):
@@ -71,8 +71,7 @@ class DamagedPhotoTests(IsolatedAppData):
         damaged_heic(photo)
         item = self.item(photo)
         self.assertIsNone(media.get_cached_thumbnail(photo, "image", item.file_size, item.modified_ns))
-        target = media.thumbnail_cache_path(photo, item.file_size, item.modified_ns)
-        self.assertTrue(target.with_suffix(".failed").exists())
+        self.assertTrue(media.failure_marker_path(photo, item.file_size, item.modified_ns).exists())
 
     @unittest.skipUnless(media.HEIC_ENABLED, "pillow-heif is not installed")
     def test_damaged_heic_does_not_stop_the_preview_saver(self):

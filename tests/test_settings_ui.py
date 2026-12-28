@@ -13,6 +13,7 @@ from unittest.mock import patch
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import QApplication, QDialogButtonBox, QLabel
 
+import tests  # noqa: F401  keeps the real app data out of reach
 from onthisday.core import settings as settings_module
 from onthisday.core.constants import HIGH_THUMBNAIL_EDGE, THUMBNAIL_EDGE
 from onthisday.core.gallery_layout import DEFAULT_TILE, MAX_TILE
