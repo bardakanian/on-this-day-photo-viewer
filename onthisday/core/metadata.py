@@ -87,7 +87,8 @@ def probe_video(path: Path) -> VideoProbe | None:
     try:
         result = subprocess.run(
             [media.imageio_ffmpeg.get_ffmpeg_exe(), "-hide_banner", "-i", str(path)],
-            capture_output=True, text=True, timeout=10, check=False, creationflags=media._NO_CONSOLE,
+            capture_output=True, encoding="utf-8", errors="replace", timeout=10, check=False,
+            creationflags=media._NO_CONSOLE,
         )
     except (OSError, subprocess.SubprocessError):
         return None

@@ -1,4 +1,5 @@
 import json
+import os
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -83,4 +84,11 @@ class SettingsStore:
             "preview_quality": settings.preview_quality,
             "tile_size": settings.tile_size,
         })
-        CONFIG_FILE.write_text(json.dumps(existing, indent=2), encoding="utf-8")
+        # Written beside the real file and renamed into place: writing it directly empties it first, so
+        # a full disk or a crash at that moment would forget the library folder.
+        partial = CONFIG_FILE.with_name(f"{CONFIG_FILE.name}.part")
+        try:
+            partial.write_text(json.dumps(existing, indent=2), encoding="utf-8")
+            os.replace(partial, CONFIG_FILE)
+        finally:
+            partial.unlink(missing_ok=True)

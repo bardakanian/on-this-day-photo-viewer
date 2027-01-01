@@ -49,8 +49,9 @@ class ViewerMetadataLoader(QObject):
 
     @Slot(object, object)
     def _on_loaded(self, key: tuple, result: MediaMetadata) -> None:
-        self._cache[key] = result
-        self._cache.move_to_end(key)
-        while len(self._cache) > CACHE_SIZE:
-            self._cache.popitem(last=False)
+        if result.file_size is not None:  # unknown when the file couldn't be reached: look again next time
+            self._cache[key] = result
+            self._cache.move_to_end(key)
+            while len(self._cache) > CACHE_SIZE:
+                self._cache.popitem(last=False)
         self.loaded.emit(key, result)

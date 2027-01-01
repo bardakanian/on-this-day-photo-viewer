@@ -146,9 +146,12 @@ class MainWindow(QMainWindow):
         self.current_date = date.today()
         self.media_filter = "All"
         self.index_thread: threading.Thread | None = None
+        self.indexer: MediaIndexer | None = None
         self.stop_event = threading.Event()
         self.active_scan_id = 0
         self.pending_index_start = False
+        # A scan that was replaced by another changed the index, and nothing has shown that yet.
+        self.refresh_after_scan = False
         self.tile_actions = []  # the View menu's tile-size actions, built with the menus
         # Scans started by the app itself (on return) stay quiet about an unplugged drive.
         self.scan_is_automatic = False
@@ -412,6 +415,11 @@ class MainWindow(QMainWindow):
         self.folder_status.setText(str(folder))
         self.folder_status.setToolTip(str(folder))
         self.folder_button.setText("Change Folder")
+        # Nothing from the previous folder stays on screen: the scan below only reloads what it changes.
+        if self.stack.currentWidget() is self.viewer:
+            self.stack.setCurrentWidget(self.gallery)
+        elif self.stack.currentWidget() is self.videos:
+            self._load_videos()
         self.refresh_gallery()
         self._load_insights()
         self.start_indexing()
@@ -434,14 +442,19 @@ class MainWindow(QMainWindow):
         self.stop_saving_previews()  # restarted when the scan finishes, with its results
         self.active_scan_id += 1
         self.stop_event = threading.Event()
-        indexer = MediaIndexer(self.root_folder, self.stop_event, self.active_scan_id, self.index_events.received.emit)
-        self.index_thread = threading.Thread(target=indexer.run, daemon=True, name="media-indexer")
+        self.indexer = MediaIndexer(self.root_folder, self.stop_event, self.active_scan_id,
+                                    self.index_events.received.emit, self.settings.preview_edge)
+        self.index_thread = threading.Thread(target=self.indexer.run, daemon=True, name="media-indexer")
         self.index_thread.start()
 
     def _handle_index_event(self, event: dict) -> None:
+        event_type = event.get("type")
+        if event_type in {"scan_cancelled", "scan_error"}:
+            self.refresh_after_scan = True  # it may have written some of what it read before it stopped
+        elif event_type == "scan_complete" and (event["updated"] or event["deleted"] or event.get("pairs_changed")):
+            self.refresh_after_scan = True
         if event.get("scan_id") != self.active_scan_id:
             return
-        event_type = event.get("type")
         if event_type == "scan_started":
             self.scan_eta = Eta()
             self.scan_expected = event.get("expected", 0)
@@ -478,22 +491,29 @@ class MainWindow(QMainWindow):
                                        f"{event['total_indexed']:,} items checked in {took}  ·  "
                                        f"{event['updated']:,} new or changed, {event['deleted']:,} removed")
                 self.start_saving_previews()
-                if event["updated"] or event["deleted"] or event.get("pairs_changed") or self.library_unavailable:
+                if self.refresh_after_scan or self.library_unavailable:
                     # Rebuilding unchanged pages would only flicker and reload thumbnails. A change in
                     # which files are grouped as Live Photos does change what's shown.
-                    self.refresh_gallery()
-                    if self.stack.currentWidget() is self.videos:
-                        self._load_videos()
-                    self._load_insights()
+                    self._show_index_changes()
             elif event_type == "scan_cancelled":
                 self.set_status("Indexing cancelled")
             else:
+                if not self.library_unavailable:
+                    # Most likely the drive went away: the gallery finds out, and switches to saved previews.
+                    self._show_index_changes()
                 LOGGER.error("Indexing failed: %s", event.get("message", "Unknown error"))
                 if self.scan_is_automatic:
                     self.set_status("Library drive not connected  ·  showing saved previews until it's back")
                 else:
                     self.set_status("Indexing failed")
                     self._error("Unable to index the library", "The folder may be unavailable or contain files that cannot be read. Details were written to the application log.")
+
+    def _show_index_changes(self) -> None:
+        self.refresh_after_scan = False
+        self.refresh_gallery()
+        if self.stack.currentWidget() is self.videos:
+            self._load_videos()
+        self._load_insights()
 
     def refresh_gallery(self) -> None:
         self.gallery_request_id += 1
@@ -514,12 +534,23 @@ class MainWindow(QMainWindow):
         self.library_unavailable = bool(event.get("unavailable"))
         self.library_read_only = bool(event.get("read_only"))
         self.videos.set_offline(self.library_unavailable)
+        self._tell_viewer_about_the_drive()
         records = event.get("records", [])
         if "error" in event:
             LOGGER.error("Could not query gallery records: %s", event["error"])
             self._error("Unable to load your library", "The media index could not be read. Try rescanning the library.")
         self.gallery.show_records(records, event["date"], event["filter"], event["folder"],
                                   offline=self.library_unavailable, read_only=self.library_read_only)
+
+    def _tell_viewer_about_the_drive(self) -> None:
+        """Keep an open viewer in step when the library's drive is disconnected or comes back."""
+        viewer = self.viewer
+        if self.stack.currentWidget() is not viewer:
+            return  # it's told when it opens
+        changed = viewer.offline != self.library_unavailable
+        viewer.set_offline(self.library_unavailable, self.library_read_only)
+        if changed:
+            viewer.go_to(viewer.index)  # show the original again, or its saved preview
 
     def _filter_changed(self, value: str) -> None:
         self.media_filter = value
@@ -865,6 +896,8 @@ class MainWindow(QMainWindow):
                 self.settings.preview_quality = dialog.selected_preview_quality
                 self.gallery.set_preview_quality(self.settings.preview_edge)
                 self.viewer.preview_edge = self.settings.preview_edge
+                if self.indexer is not None:
+                    self.indexer.preview_edge = self.settings.preview_edge  # a running scan tidies up by it
                 self.start_saving_previews()  # the previews already saved are the other size
             if dialog.selected_save_previews != self.settings.save_previews:
                 self.settings.save_previews = dialog.selected_save_previews
