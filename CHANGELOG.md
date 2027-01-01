@@ -2,6 +2,9 @@
 
 With every change, bump `VERSION` in `onthisday/core/constants.py` and add an entry here.
 
+## 1.24.2 — 2027-01-01
+- Fix: certain corrupt HEIC files no longer crash the app. The crash was in the HEIC library, so the app now needs pillow-heif 1.8 or newer: run `python -m pip install -r requirements.txt` in the project's environment. The standalone build bundles it.
+
 ## 1.24.1 — 2027-01-01
 - The first scan after this update reads every file's date again, once, which takes a while for a large library.
 - Fix: a folder that can't be read for a moment no longer loses its photos from the library, nor their saved previews. The same goes for HEIC photos when HEIC support is missing.

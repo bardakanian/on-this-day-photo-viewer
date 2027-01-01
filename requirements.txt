@@ -1,5 +1,5 @@
 PySide6>=6.8,<7
 Pillow>=10
-pillow-heif>=0.18
+pillow-heif>=1.8
 imageio-ffmpeg>=0.5
 pyobjc-framework-Cocoa>=11; sys_platform == "darwin"
