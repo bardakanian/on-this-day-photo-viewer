@@ -1,4 +1,5 @@
 import calendar
+import os
 import sqlite3
 from datetime import date, datetime
 from pathlib import Path
@@ -17,6 +18,34 @@ def open_database() -> sqlite3.Connection:
     """Open the existing database and apply only its established additive upgrades."""
     ensure_app_dirs()
     connection = sqlite3.connect(DB_FILE)
+    try:
+        _upgrade(connection)
+    except BaseException:
+        connection.close()  # Windows can't move a damaged index aside while it's open
+        raise
+    return connection
+
+
+# SQLite's messages for a file whose contents are malformed, or that isn't a database at all.
+# (Its error codes only reach Python from 3.11 on.)
+_DAMAGED_MESSAGES = ("malformed", "not a database")
+
+
+def is_damaged_index(error: BaseException) -> bool:
+    """Whether an error means the index file itself is broken, rather than busy or unreadable just now."""
+    return isinstance(error, sqlite3.DatabaseError) and any(text in str(error) for text in _DAMAGED_MESSAGES)
+
+
+def set_damaged_index_aside() -> Path:
+    """Rename a broken index so a new one can be built from the library. Returns where it went."""
+    target = DB_FILE.with_name(f"{DB_FILE.stem}.damaged{DB_FILE.suffix}")
+    os.replace(DB_FILE, target)
+    # A journal left behind would be replayed into the new index.
+    DB_FILE.with_name(f"{DB_FILE.name}-journal").unlink(missing_ok=True)
+    return target
+
+
+def _upgrade(connection: sqlite3.Connection) -> None:
     connection.execute("""
         CREATE TABLE IF NOT EXISTS photos (
             folder_root TEXT NOT NULL,
@@ -55,7 +84,6 @@ def open_database() -> sqlite3.Connection:
         ON photos (folder_root, capture_month, capture_day, capture_year)
     """)
     connection.commit()
-    return connection
 
 
 # A Live Photo's motion clip is shown as part of its photo, never as a video of its own.
@@ -116,23 +144,25 @@ class MediaRepository:
         sql += " ORDER BY capture_year DESC, capture_ts DESC"
         connection = open_database()
         try:
-            records = []
-            for file_path, capture_ts, media_type, file_size, modified_ns, live_pair in connection.execute(sql, params):
-                path = Path(file_path)
-                if check_files and not path.exists():
-                    continue
-                try:
-                    captured_at = datetime.fromisoformat(capture_ts)
-                except (TypeError, ValueError):
-                    continue
-                live_video = Path(live_pair) if live_pair and media_type != "video" else None
-                if check_files and live_video is not None and not live_video.exists():
-                    live_video = None  # the clip is gone: show the still on its own
-                records.append(MediaRecord(path, captured_at, media_type or "image", file_size, modified_ns,
-                                           live_video))
-            return records
+            # All at once: a query still open holds the index's read lock, and the checks below can wait
+            # for a sleeping drive, which would make a scan or Move to Trash give up on writing to it.
+            rows = connection.execute(sql, params).fetchall()
         finally:
             connection.close()
+        records = []
+        for file_path, capture_ts, media_type, file_size, modified_ns, live_pair in rows:
+            path = Path(file_path)
+            if check_files and not path.exists():
+                continue
+            try:
+                captured_at = datetime.fromisoformat(capture_ts)
+            except (TypeError, ValueError):
+                continue
+            live_video = Path(live_pair) if live_pair and media_type != "video" else None
+            if check_files and live_video is not None and not live_video.exists():
+                live_video = None  # the clip is gone: show the still on its own
+            records.append(MediaRecord(path, captured_at, media_type or "image", file_size, modified_ns, live_video))
+        return records
 
     def all_videos(self, folder: Path) -> list[VideoRecord]:
         connection = open_database()

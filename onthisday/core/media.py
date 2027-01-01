@@ -1,4 +1,6 @@
+import errno
 import hashlib
+import logging
 import os
 import subprocess
 import sys
@@ -7,7 +9,7 @@ import time
 import unicodedata
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Iterable
+from typing import Callable, Iterable
 
 from PIL import Image, ImageOps
 
@@ -29,6 +31,8 @@ except ImportError:
     FFMPEG_ENABLED = False
 
 Image.MAX_IMAGE_PIXELS = None
+
+LOGGER = logging.getLogger(__name__)
 
 # On Windows, run ffmpeg without a console window. Otherwise, when the app has no console of
 # its own (started from a shortcut with pythonw), one would flash up for every video processed.
@@ -57,6 +61,23 @@ def is_placeholder_date(value: datetime) -> bool:
 
 def _usable(value: datetime | None) -> datetime | None:
     return value if value is not None and not is_placeholder_date(value) else None
+
+
+class SourceUnread(Exception):
+    """A file couldn't be read just now (a timeout, a drive error), which says nothing about its dates."""
+
+
+class CaptureDateUnread(Exception):
+    """The capture date could not be looked up properly. `fallback` is the best guess without it."""
+
+    def __init__(self, fallback: datetime | None):
+        super().__init__("The file could not be read for its capture date")
+        self.fallback = fallback
+
+
+# Errors that last: the file is damaged (Pillow reports those without a code, or seeks somewhere
+# impossible) or may not be read at all. Any other error code is the drive or the system failing.
+_LASTING_ERRORS = {None, errno.EINVAL, errno.EACCES, errno.EPERM}
 
 
 _SPOTLIGHT_FIELDS = ("kMDItemContentCreationDate", "kMDItemFSCreationDate")
@@ -97,6 +118,8 @@ def parse_macos_metadata_date(path: Path) -> datetime | None:
             ["mdls", "-raw", *(arg for field in _SPOTLIGHT_FIELDS for arg in ("-name", field)), str(path)],
             capture_output=True, text=True, timeout=5, check=False,
         )
+    except subprocess.TimeoutExpired as error:
+        raise SourceUnread from error
     except (OSError, subprocess.SubprocessError):
         return None
     # With -raw, values are separated by NUL characters, in the order requested.
@@ -135,7 +158,10 @@ def get_image_exif_date(path: Path) -> datetime | None:
                     if _usable(parsed):
                         return parsed
                     break  # a placeholder: try the next tag
-    except (OSError, ValueError, TypeError):
+    except OSError as error:
+        if error.errno not in _LASTING_ERRORS:
+            raise SourceUnread from error
+    except (ValueError, TypeError):
         pass
     return None
 
@@ -168,7 +194,10 @@ def parse_video_date(probe_output: str) -> datetime | None:
             if parsed is None:
                 continue
             if parsed.tzinfo:
-                parsed = parsed.replace(tzinfo=None) if keep_wall_time else parsed.astimezone().replace(tzinfo=None)
+                try:
+                    parsed = (parsed if keep_wall_time else parsed.astimezone()).replace(tzinfo=None)
+                except (OverflowError, OSError):
+                    continue  # an empty default such as 0001-01-01, which local time can't express
             if _usable(parsed):
                 return parsed
             # A placeholder (e.g. 1904 from an unset clock): try the next candidate.
@@ -195,8 +224,12 @@ def get_video_metadata_date(path: Path) -> datetime | None:
     try:
         result = subprocess.run(
             [imageio_ffmpeg.get_ffmpeg_exe(), "-hide_banner", "-i", str(path)],
-            capture_output=True, text=True, timeout=10, check=False, creationflags=_NO_CONSOLE,
+            # ffmpeg writes UTF-8 whatever the system's encoding is, and passes on a file's own text as it is.
+            capture_output=True, encoding="utf-8", errors="replace", timeout=10, check=False,
+            creationflags=_NO_CONSOLE,
         )
+    except subprocess.TimeoutExpired as error:
+        raise SourceUnread from error
     except (OSError, subprocess.SubprocessError):
         return None
     return parse_video_date(result.stderr)
@@ -226,21 +259,35 @@ def get_filesystem_date(path: Path) -> datetime | None:
 DATE_EMBEDDED, DATE_SPOTLIGHT, DATE_FILE = "embedded", "spotlight", "file"
 
 
+def _find_capture_date(path: Path, media_type: str) -> tuple[datetime | None, str | None, bool]:
+    """The capture date, where it came from, and whether every better source was really read."""
+    complete = True
+    # Embedded date first, then a date Spotlight found in the content, then the file's own times.
+    for read, source in ((get_image_exif_date if media_type == "image" else get_video_metadata_date, DATE_EMBEDDED),
+                         (parse_macos_metadata_date, DATE_SPOTLIGHT)):
+        try:
+            found = _usable(read(path))
+        except SourceUnread:
+            complete = False
+            continue
+        if found:
+            return found, source, complete
+    filesystem = get_filesystem_date(path)
+    return filesystem, DATE_FILE if filesystem else None, complete
+
+
 def capture_date_with_source(path: Path, media_type: str) -> tuple[datetime | None, str | None]:
     """The capture date and which of DATE_EMBEDDED, DATE_SPOTLIGHT or DATE_FILE it came from."""
-    # Embedded date first, then a date Spotlight found in the content, then the file's own times.
-    embedded = get_image_exif_date(path) if media_type == "image" else get_video_metadata_date(path)
-    if _usable(embedded):
-        return embedded, DATE_EMBEDDED
-    spotlight = _usable(parse_macos_metadata_date(path))
-    if spotlight:
-        return spotlight, DATE_SPOTLIGHT
-    filesystem = get_filesystem_date(path)
-    return filesystem, DATE_FILE if filesystem else None
+    return _find_capture_date(path, media_type)[:2]
 
 
 def get_capture_date(path: Path, media_type: str) -> datetime | None:
-    return capture_date_with_source(path, media_type)[0]
+    """The capture date to index. Raises CaptureDateUnread if the file couldn't be read for it just now,
+    so a guess made without its metadata isn't kept as the answer."""
+    found, _source, complete = _find_capture_date(path, media_type)
+    if not complete:
+        raise CaptureDateUnread(found)
+    return found
 
 
 # FAT and exFAT drives keep modification times to the even second, rounded up when a file is copied there.
@@ -313,19 +360,26 @@ def thumbnail_cache_files(path: Path, file_size: int, modified_ns: int) -> list[
     return files
 
 
-def prune_thumbnail_cache(items: Iterable[tuple[str, int, int]]) -> int:
+def prune_thumbnail_cache(items: Iterable[tuple[str, int, int]], preview_edge: int | None = None) -> int:
     """Delete cached thumbnails (and failure markers) not belonging to any (path, size, mtime) given.
 
+    With `preview_edge`, the quality in use, an item's preview at the other quality goes too once it
+    has one at this quality; until then the other one stands in for it.
     Returns how many files were removed.
     """
-    keep = {
-        cached.name
-        for file_path, file_size, modified_ns in items
-        for cached in thumbnail_cache_files(Path(file_path), file_size, modified_ns)
-    }
+    entries = list(THUMBNAIL_DIR.iterdir())
+    names = {entry.name for entry in entries}
+    keep = set()
+    for file_path, file_size, modified_ns in items:
+        path = Path(file_path)
+        cached = {entry.name for entry in thumbnail_cache_files(path, file_size, modified_ns)}
+        if preview_edge is not None and thumbnail_cache_path(path, file_size, modified_ns, preview_edge).name in names:
+            cached.discard(
+                thumbnail_cache_path(path, file_size, modified_ns, other_thumbnail_edge(preview_edge)).name)
+        keep |= cached
     removed = 0
     stale_before = time.time() - _STALE_PARTIAL_SECONDS
-    for entry in THUMBNAIL_DIR.iterdir():
+    for entry in entries:
         # Leftovers of interrupted writes; recent ones may still be in progress.
         abandoned = entry.suffix == _PARTIAL_SUFFIX and _modified_before(entry, stale_before)
         if abandoned or (entry.suffix in {".jpg", ".failed"} and entry.name not in keep):
@@ -344,6 +398,30 @@ def _modified_before(path: Path, moment: float) -> bool:
         return False
 
 
+class PreviewNotSaved(Exception):
+    """The source was read, but its preview could not be written (a full disk, for example)."""
+
+
+def _save_preview(target: Path, write: Callable[[Path], object]) -> None:
+    """Have `write` fill a partial file, then rename it into place."""
+    partial = _partial_path(target)
+    try:
+        write(partial)
+        os.replace(partial, target)
+    except OSError as error:
+        raise PreviewNotSaved(str(error)) from error
+    finally:
+        partial.unlink(missing_ok=True)
+
+
+def _eight_bit(image: Image.Image) -> Image.Image:
+    """Scale a 16-bit greyscale image down to 8 bits. Pillow's own conversion cuts every value over
+    255 to white instead."""
+    if not image.mode.startswith("I;16"):
+        return image
+    return image.convert("I").point(lambda value: value * (1 / 256)).convert("L")
+
+
 def _image_thumbnail(source: Path, target: Path, edge: int = THUMBNAIL_EDGE) -> None:
     with Image.open(source) as image:
         if getattr(image, "is_animated", False):
@@ -355,40 +433,31 @@ def _image_thumbnail(source: Path, target: Path, edge: int = THUMBNAIL_EDGE) -> 
         # loads the full image; a square request covers both rotated orientations.
         image.draft("RGB", (edge, edge))
         image = ImageOps.exif_transpose(image)
-        image = image.convert("RGB")
+        image = _eight_bit(image).convert("RGB")
         # The aspect ratio is kept and nothing is padded, so the gallery crops its own square tiles.
         image.thumbnail((edge, edge), Image.Resampling.LANCZOS)
-        partial = _partial_path(target)
-        try:
-            image.save(partial, "JPEG", quality=88, optimize=True)
-            os.replace(partial, target)
-        finally:
-            partial.unlink(missing_ok=True)
+        _save_preview(target, lambda partial: image.save(partial, "JPEG", quality=88, optimize=True))
 
 
 def _video_thumbnail(source: Path, target: Path, edge: int = THUMBNAIL_EDGE) -> bool:
     # Prefer a frame one second in (skips black fade-ins); clips shorter than that
     # produce nothing, so fall back to the very first frame.
-    partial = _partial_path(target)
-    try:
-        for seek in (["-ss", "1"], []):
-            try:
-                subprocess.run([
-                    imageio_ffmpeg.get_ffmpeg_exe(), "-y", *seek, "-i", str(source),
-                    "-frames:v", "1", "-vf",
-                    f"scale={edge}:{edge}:force_original_aspect_ratio=decrease",
-                    # The ".part" name has no image extension, so name the format and codec.
-                    "-q:v", "3", "-f", "image2", "-c:v", "mjpeg", str(partial),
-                ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30, check=False,
-                    creationflags=_NO_CONSOLE)
-            except (OSError, subprocess.SubprocessError):
-                continue
-            if partial.exists() and partial.stat().st_size > 0:
-                os.replace(partial, target)
-                return True
-        return False
-    finally:
-        partial.unlink(missing_ok=True)
+    for seek in (["-ss", "1"], []):
+        try:
+            # The frame comes back through a pipe, so a video without one isn't mistaken for a full disk.
+            result = subprocess.run([
+                imageio_ffmpeg.get_ffmpeg_exe(), *seek, "-i", str(source),
+                "-frames:v", "1", "-vf",
+                f"scale={edge}:{edge}:force_original_aspect_ratio=decrease",
+                "-q:v", "3", "-f", "image2pipe", "-c:v", "mjpeg", "pipe:1",
+            ], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=30, check=False,
+                creationflags=_NO_CONSOLE)
+        except (OSError, subprocess.SubprocessError):
+            continue
+        if result.stdout:
+            _save_preview(target, lambda partial: partial.write_bytes(result.stdout))
+            return True
+    return False
 
 
 def get_cached_thumbnail(path: Path, media_type: str, file_size: int, modified_ns: int,
@@ -410,6 +479,9 @@ def get_cached_thumbnail(path: Path, media_type: str, file_size: int, modified_n
         else:
             _image_thumbnail(path, target, edge)
         return target
+    except PreviewNotSaved as error:
+        LOGGER.warning("Could not save a preview: %s", error)
+        return None  # nothing wrong with the file itself, so it's tried again next time
     except Exception:
         # Not only OSError and ValueError: a damaged HEIC makes pillow-heif raise RuntimeError, and an
         # escaped error would stop the background preview saver at the same file on every run.
@@ -501,6 +573,7 @@ def load_display_image(path: Path, max_edge: int) -> Image.Image:
                 pass
         image.draft("RGB", (max_edge, max_edge))
         image = ImageOps.exif_transpose(image)
+        image = _eight_bit(image)
         image = image.convert("RGBA") if image.mode in {"RGBA", "LA", "P"} else image.convert("RGB")
         if max(image.size) > max_edge:
             image.thumbnail((max_edge, max_edge), Image.Resampling.LANCZOS)

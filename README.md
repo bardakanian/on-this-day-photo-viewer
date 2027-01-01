@@ -85,7 +85,7 @@ saved previews are and what they take on disk. Appearance and time format follow
 2. The app recursively scans supported media and stores file details and detected
    capture dates in a local SQLite index. A preview of each item is cached for sharp
    display, at the size chosen in **Settings > Preview quality**; the other size stands
-   in while a preview is being made. Previews go by a file's name, size and modification
+   in while a preview is being made, and is removed by the next scan after that. Previews go by a file's name, size and modification
    time rather than its folder, so a copy of the library on another drive uses the ones
    already saved.
 3. The gallery queries that index for media captured on the selected month and day,
@@ -93,7 +93,9 @@ saved previews are and what they take on disk. Appearance and time format follow
 4. Later scans reuse unchanged records, update changed files, and remove index
    entries (and cached thumbnails) for files that are no longer present. If the
    folder is unavailable, such as an unplugged drive, or contains no media at all,
-   the scan leaves the existing index untouched.
+   the scan leaves the existing index untouched. Files in a subfolder that can't be
+   read at the moment are kept too. A damaged index file is set aside
+   (`photo_index.damaged.sqlite3`) and built again from the library.
 5. The library is checked again when you come back to the app after 10 minutes or more,
    or when you choose **Rescan** (the automatic check can be turned off in Settings). Opening
    the app shows the saved index without scanning. If the

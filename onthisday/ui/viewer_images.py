@@ -6,7 +6,7 @@ from pathlib import Path
 from PySide6.QtCore import QObject, QSize, Signal, Slot
 from PySide6.QtGui import QImage, QImageIOHandler, QImageReader
 
-from ..core.media import display_size, get_cached_thumbnail, load_display_image
+from ..core.media import display_size, get_cached_thumbnail, load_display_image, other_thumbnail_edge, saved_thumbnail
 from ..core.constants import THUMBNAIL_EDGE
 from ..core.models import ViewerItem
 from ..core.workqueue import WorkQueue
@@ -57,6 +57,9 @@ def decode_display_image(path: Path, max_edge: int | None) -> Decoded:
 def load_placeholder(item: ViewerItem, edge: int = THUMBNAIL_EDGE) -> QImage | None:
     """The item's saved preview, shown while the original is decoded (or instead of it, offline)."""
     path = get_cached_thumbnail(item.path, "image", item.file_size, item.modified_ns, edge)
+    if path is None:
+        # As in the gallery, the other quality's preview stands in until this one can be made.
+        path = saved_thumbnail(item.path, item.file_size, item.modified_ns, other_thumbnail_edge(edge))
     if path is None:
         return None
     image = QImage(str(path))
@@ -124,7 +127,8 @@ class ViewerImageLoader(QObject):
 
     @Slot(object, object)
     def _on_loaded(self, key: tuple, result: Decoded) -> None:
-        if key[1] != PLACEHOLDER:
+        # A failure isn't kept: the photo may only have been out of reach, on a disconnected drive.
+        if key[1] != PLACEHOLDER and result[0] is not None:
             self._cache[key] = result
             self._cache.move_to_end(key)
             while len(self._cache) > CACHE_SIZE:

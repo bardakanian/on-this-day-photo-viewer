@@ -2,6 +2,22 @@
 
 With every change, bump `VERSION` in `onthisday/core/constants.py` and add an entry here.
 
+## 1.24.1 — 2027-01-01
+- The first scan after this update reads every file's date again, once, which takes a while for a large library.
+- Fix: a folder that can't be read for a moment no longer loses its photos from the library, nor their saved previews. The same goes for HEIC photos when HEIC support is missing.
+- Fix: a file whose date couldn't be read because the drive was slow or failed is read again by the next scan, instead of staying on the day of its file date.
+- Fix: videos with unusual text or an empty date (year 1) in their metadata are indexed. Before, every scan skipped them.
+- Fix: photos no longer show "No preview" for good after the disk was full while previews were being saved. For photos already marked that way, use **Settings > Delete All Previews…**.
+- Fix: 16-bit greyscale photos no longer get an almost white preview. Previews already saved that way need **Delete All Previews…** too.
+- Fix: after switching **Preview quality**, the previews of the other size are removed once the new ones are saved, so Standard does take less space.
+- Fix: a full disk or a crash while settings are saved no longer makes the app forget the library folder.
+- Fix: a damaged index file is set aside and built again by the next scan, instead of every scan failing.
+- Fix: Move to Trash and scans no longer fail while the gallery waits for a slow drive, and an item trashed during a scan doesn't come back in the Video Library.
+- Fix: when a scan finds the library's drive disconnected, the gallery switches to saved previews at once. An open viewer follows too, and shows the original again once the drive is back.
+- Fix: while the drive is disconnected, the viewer also uses a preview saved at the other quality, as the gallery does.
+- Fix: choosing another folder while the Video Library or the viewer is open no longer leaves the previous folder's items there.
+- Fix: choosing **Rescan** just as a scan finishes no longer hides the new photos that scan found.
+
 ## 1.24.0 — 2026-12-27
 - Changing to a folder that holds the same files, such as a copy of the library on another drive, uses the previews already saved instead of making them again. A preview now belongs to a file's name, size and modification time (to within the two seconds FAT and exFAT drives round it by), not to its full path, so moving or renaming folders keeps them too. Copies of a file share one preview, which takes less space.
 - Previews saved by earlier versions are renamed once, at the next launch or scan, not made again.
