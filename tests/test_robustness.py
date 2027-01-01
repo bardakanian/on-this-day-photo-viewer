@@ -3,6 +3,8 @@ locking the index so Move to Trash froze the window."""
 
 import io
 import sqlite3
+import subprocess
+import sys
 import tempfile
 import threading
 import unittest
@@ -72,6 +74,17 @@ class DamagedPhotoTests(IsolatedAppData):
         item = self.item(photo)
         self.assertIsNone(media.get_cached_thumbnail(photo, "image", item.file_size, item.modified_ns))
         self.assertTrue(media.failure_marker_path(photo, item.file_size, item.modified_ns).exists())
+
+    @unittest.skipUnless(media.HEIC_ENABLED, "pillow-heif is not installed")
+    def test_corrupt_heic_does_not_crash_the_app(self):
+        # Opening this file crashed pillow-heif 1.5, which no exception handler can catch, so it runs in
+        # a process of its own. The picture is random noise, with a few bytes of its header changed.
+        sample = Path(__file__).with_name("data") / "corrupt-metadata.heic"
+        script = ("import sys; from pathlib import Path; import tests; from onthisday.core import media; "
+                  "media.get_image_exif_date(Path(sys.argv[1])); media.display_size(Path(sys.argv[1]))")
+        result = subprocess.run([sys.executable, "-c", script, str(sample)], capture_output=True, timeout=60,
+                                cwd=Path(__file__).resolve().parent.parent)
+        self.assertEqual(result.returncode, 0, result.stderr.decode(errors="replace"))
 
     @unittest.skipUnless(media.HEIC_ENABLED, "pillow-heif is not installed")
     def test_damaged_heic_does_not_stop_the_preview_saver(self):
